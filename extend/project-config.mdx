@@ -1,0 +1,245 @@
+---
+title: "Project Config: version-controlled Craft settings"
+description: "Craft CMS Project Config syncs your site structure—sections, fields, and entry types—to a YAML file you can commit and deploy across environments."
+---
+
+Project Config is Craft's mechanism for tracking structural site settings—sections, entry types, fields, sites, user groups, and more—in a set of YAML files you can commit to version control. When you deploy to a new environment and apply the config, Craft reconciles the YAML with the database automatically. This eliminates the need to manually recreate settings on every server.
+
+## What Project Config stores
+
+Project Config tracks structural configuration, not content. The following are written to YAML automatically when you change them through the control panel or via the API:
+
+- Sections and entry types
+- Custom fields and field layouts
+- Sites and site groups
+- Volumes and filesystems
+- Image transforms
+- User groups and permissions
+- Global sets
+- GraphQL schemas
+- Tag groups and category groups
+- Routes
+- Plugin settings that opt in to Project Config
+
+<Note>
+  Content—entries, assets, users—is not stored in Project Config. Only the structural definitions that describe how content is organised are tracked.
+</Note>
+
+## The `config/project/` directory
+
+Craft writes YAML files into `config/project/` at the root of your Craft project. The primary file is `project.yaml`, but Craft may split the config into additional files for readability.
+
+```
+config/
+  project/
+    project.yaml
+    delta.yaml       # incremental change records
+```
+
+Commit the entire `config/project/` directory to your repository so all environments share the same structural definitions.
+
+## Applying Project Config on deploy
+
+After pulling new code that includes Project Config changes, run the apply command to sync the database with the YAML files:
+
+```bash
+php craft project-config/apply
+```
+
+<Steps>
+  <Step title="Pull the latest code">
+    Fetch and merge the changes from your repository, including any updated files in `config/project/`.
+  </Step>
+  <Step title="Run Composer install">
+    Install or update PHP dependencies in case composer.lock changed:
+
+    ```bash
+    composer install --no-dev
+    ```
+  </Step>
+  <Step title="Apply Project Config">
+    Sync the database with the YAML files:
+
+    ```bash
+    php craft project-config/apply
+    ```
+
+    Craft reads `config/project/project.yaml`, compares it against the internal config stored in the database, and applies any differences.
+  </Step>
+  <Step title="Run migrations">
+    Apply any pending database migrations:
+
+    ```bash
+    php craft migrate/all
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  Do not manually edit the YAML files in `config/project/` unless you know exactly what you are doing. Craft uses UIDs to link YAML entries to database records—changing or removing them by hand can corrupt your config and make it impossible to apply.
+</Warning>
+
+## The `allowAdminChanges` setting
+
+The `allowAdminChanges` general config setting controls whether admin users can make structural changes through the control panel. Set it to `false` in production environments to prevent accidental config drift:
+
+```php config/general.php
+<?php
+
+use craft\config\GeneralConfig;
+
+return GeneralConfig::create()
+    ->allowAdminChanges(false);
+```
+
+With `allowAdminChanges` disabled, fields, sections, and other structural settings become read-only in the control panel. All changes must come from version-controlled YAML applied via the CLI.
+
+<Tip>
+  A common pattern is to keep `allowAdminChanges` as `true` locally and in staging, and `false` in production. This lets you iterate on structure in lower environments and promote it via a deployment pipeline.
+</Tip>
+
+## Participating in Project Config from plugins
+
+Plugins can store their own structural settings in Project Config so they travel with the rest of the site config. Use `EVENT_ADD_ITEM`, `EVENT_UPDATE_ITEM`, and `EVENT_REMOVE_ITEM` on `craft\services\ProjectConfig` to react when those paths are applied.
+
+### Listening for config changes
+
+```php src/Plugin.php
+<?php
+
+namespace mynamespace\myplugin;
+
+use Craft;
+use craft\base\Plugin as BasePlugin;
+use craft\events\ConfigEvent;
+use craft\services\ProjectConfig;
+use yii\base\Event;
+
+class Plugin extends BasePlugin
+{
+    // The path in project config where your plugin stores its data
+    const CONFIG_PATH = 'plugins.my-plugin.widgetTypes';
+
+    public function init(): void
+    {
+        parent::init();
+
+        // React when a widget type is added to project config
+        Event::on(
+            ProjectConfig::class,
+            ProjectConfig::EVENT_ADD_ITEM,
+            function(ConfigEvent $e) {
+                if (str_starts_with($e->path, self::CONFIG_PATH)) {
+                    $this->handleWidgetTypeAdded($e);
+                }
+            }
+        );
+
+        // React when a widget type is updated
+        Event::on(
+            ProjectConfig::class,
+            ProjectConfig::EVENT_UPDATE_ITEM,
+            function(ConfigEvent $e) {
+                if (str_starts_with($e->path, self::CONFIG_PATH)) {
+                    $this->handleWidgetTypeUpdated($e);
+                }
+            }
+        );
+
+        // React when a widget type is removed
+        Event::on(
+            ProjectConfig::class,
+            ProjectConfig::EVENT_REMOVE_ITEM,
+            function(ConfigEvent $e) {
+                if (str_starts_with($e->path, self::CONFIG_PATH)) {
+                    $this->handleWidgetTypeRemoved($e);
+                }
+            }
+        );
+    }
+
+    private function handleWidgetTypeAdded(ConfigEvent $e): void
+    {
+        // $e->newValue contains the new config data
+        // Persist to the database here
+    }
+
+    private function handleWidgetTypeUpdated(ConfigEvent $e): void
+    {
+        // $e->newValue is the updated data, $e->oldValue is the previous data
+    }
+
+    private function handleWidgetTypeRemoved(ConfigEvent $e): void
+    {
+        // $e->oldValue contains the data that was removed
+        // Remove the corresponding database record here
+    }
+}
+```
+
+### Writing plugin data to Project Config
+
+When a user creates or updates something in your plugin that should be tracked in version control, write it to Project Config rather than directly to the database:
+
+```php
+use Craft;
+use craft\helpers\StringHelper;
+
+// Generate a new UID for the record
+$uid = StringHelper::UUID();
+
+// Write to project config — Craft will fire EVENT_ADD_ITEM,
+// which your listener handles to persist the database record
+Craft::$app->projectConfig->set(
+    'plugins.my-plugin.widgetTypes.' . $uid,
+    [
+        'name' => 'My Widget',
+        'handle' => 'myWidget',
+        'settings' => ['color' => 'blue'],
+    ]
+);
+```
+
+### Rebuilding config
+
+Register a listener for `EVENT_REBUILD` to add your plugin's data when Craft regenerates the full Project Config from the database:
+
+```php
+use craft\events\RebuildConfigEvent;
+use craft\services\ProjectConfig;
+use yii\base\Event;
+
+Event::on(
+    ProjectConfig::class,
+    ProjectConfig::EVENT_REBUILD,
+    function(RebuildConfigEvent $e) {
+        $e->config['plugins']['my-plugin']['widgetTypes'] = $this->getAllWidgetTypesForConfig();
+    }
+);
+```
+
+<CodeGroup>
+```php src/Plugin.php (register listener)
+Event::on(
+    ProjectConfig::class,
+    ProjectConfig::EVENT_REBUILD,
+    function(RebuildConfigEvent $e) {
+        $e->config['plugins']['my-plugin'] = $this->getConfigData();
+    }
+);
+```
+
+```php src/Plugin.php (build the data)
+private function getConfigData(): array
+{
+    $data = [];
+    foreach ($this->widgetTypes->getAllWidgetTypes() as $widgetType) {
+        $data['widgetTypes'][$widgetType->uid] = [
+            'name' => $widgetType->name,
+            'handle' => $widgetType->handle,
+        ];
+    }
+    return $data;
+}
+```
+</CodeGroup>

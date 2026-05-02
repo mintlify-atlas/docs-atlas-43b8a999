@@ -1,0 +1,205 @@
+---
+title: "Global variables available in Craft templates"
+description: "Every Craft CMS template has access to global variables like craft, currentUser, currentSite, now, and siteUrl for building dynamic pages."
+---
+
+Craft injects a set of global variables into every Twig template automatically. You can use these variables without setting them up or importing anything—they are available the moment a template is rendered.
+
+## Variable reference
+
+<AccordionGroup>
+  <Accordion title="craft">
+    The main `CraftVariable` instance. It exposes element query methods (`craft.entries()`, `craft.assets()`, etc.) and provides access to the Craft application object via `craft.app`.
+
+    ```twig
+    {# Run an entry query #}
+    {% set posts = craft.entries().section('blog').limit(5).all() %}
+
+    {# Access the current site via the sites service #}
+    {% set allSites = craft.app.sites.allSites %}
+    ```
+  </Accordion>
+
+  <Accordion title="currentUser">
+    The currently logged-in user as a `User` element, or `null` if no one is logged in. Use this for personalization and access checks.
+
+    ```twig
+    {% if currentUser %}
+      <p>Welcome back, {{ currentUser.friendlyName }}!</p>
+      <a href="{{ logoutUrl }}">Log out</a>
+    {% else %}
+      <a href="{{ loginUrl }}">Log in</a>
+    {% endif %}
+    ```
+
+    Common `currentUser` properties:
+
+    | Property | Description |
+    |----------|-------------|
+    | `currentUser.id` | User ID |
+    | `currentUser.username` | Username |
+    | `currentUser.email` | Email address |
+    | `currentUser.fullName` | Full name |
+    | `currentUser.friendlyName` | First name, or username if none set |
+    | `currentUser.admin` | Whether the user is an admin (`true`/`false`) |
+  </Accordion>
+
+  <Accordion title="currentSite">
+    The active `Site` model for the current request. Useful for multi-site setups where templates need to behave differently per locale or domain.
+
+    ```twig
+    <html lang="{{ currentSite.language }}">
+
+    <p>You are on: {{ currentSite.name }}</p>
+    <p>Base URL: {{ currentSite.baseUrl }}</p>
+    ```
+
+    Common `currentSite` properties:
+
+    | Property | Description |
+    |----------|-------------|
+    | `currentSite.id` | Site ID |
+    | `currentSite.handle` | Site handle |
+    | `currentSite.name` | Site name |
+    | `currentSite.language` | Language code (e.g. `en-US`) |
+    | `currentSite.baseUrl` | Base URL |
+  </Accordion>
+
+  <Accordion title="primarySite">
+    The primary `Site` model, regardless of the current request's site. Useful when you need to link to or reference the primary site from within a secondary site's templates.
+
+    ```twig
+    {% if currentSite.id != primarySite.id %}
+      <a href="{{ primarySite.baseUrl }}">Visit main site</a>
+    {% endif %}
+    ```
+  </Accordion>
+
+  <Accordion title="now">
+    A `DateTime` object set to the current date and time when the template was rendered. Use it with the `|date` filter for display or in comparisons.
+
+    ```twig
+    <p>Today is {{ now|date('F j, Y') }}.</p>
+
+    {# Check if an entry's expiry date has passed #}
+    {% if entry.expiryDate and entry.expiryDate < now %}
+      <p>This offer has expired.</p>
+    {% endif %}
+    ```
+
+    Related date variables also available:
+
+    | Variable | Description |
+    |----------|-------------|
+    | `now` | Current `DateTime` |
+    | `today` | Midnight at the start of today |
+    | `tomorrow` | Midnight at the start of tomorrow |
+    | `yesterday` | Midnight at the start of yesterday |
+  </Accordion>
+
+  <Accordion title="siteName">
+    The name of the current site as a string, translated via the "site" translation category. Equivalent to `currentSite.name`.
+
+    ```twig
+    <title>{{ entry.title }} — {{ siteName }}</title>
+    ```
+  </Accordion>
+
+  <Accordion title="siteUrl">
+    The base URL of the current site as a string. Equivalent to `currentSite.baseUrl`.
+
+    ```twig
+    <link rel="canonical" href="{{ siteUrl }}{{ entry.uri }}">
+
+    {# Or use the siteUrl() function for more control #}
+    <a href="{{ siteUrl('about') }}">About</a>
+    ```
+  </Accordion>
+
+  <Accordion title="systemName">
+    The name of the Craft installation, as set in Settings → General. Useful for admin-facing templates or system emails.
+
+    ```twig
+    <p>Powered by {{ systemName }}.</p>
+    ```
+  </Accordion>
+
+  <Accordion title="loginUrl and logoutUrl">
+    Absolute URLs to the login and logout pages, derived from the `loginPath` and `logoutPath` general config settings.
+
+    ```twig
+    {% if currentUser %}
+      <a href="{{ logoutUrl }}">Log out</a>
+    {% else %}
+      <a href="{{ loginUrl }}">Log in</a>
+    {% endif %}
+    ```
+
+    A third related variable, `setPasswordUrl`, is also available when a set-password path is configured.
+  </Accordion>
+
+  <Accordion title="devMode">
+    A boolean that is `true` when `devMode` is enabled in `config/general.php`. Use it to conditionally show debug information in templates.
+
+    ```twig
+    {% if devMode %}
+      <pre>{{ dump(entry) }}</pre>
+    {% endif %}
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Accessing services via `craft.app`
+
+`craft.app` is the Craft application instance. It exposes all of Craft's services as properties, which you can call from templates when the built-in query API isn't enough.
+
+```twig
+{# Get all sites #}
+{% set sites = craft.app.sites.allSites %}
+
+{# Check whether a plugin is installed and enabled #}
+{% if craft.app.plugins.isPluginEnabled('commerce') %}
+  {# Commerce-specific markup #}
+{% endif %}
+
+{# Get a user by username #}
+{% set user = craft.app.users.getUserByUsernameOrEmail('admin') %}
+```
+
+<Note>
+  Prefer element queries (`craft.entries()`, `craft.assets()`, etc.) over `craft.app` service calls for fetching elements. Element queries handle eager loading, status filtering, and site-awareness automatically.
+</Note>
+
+## Global sets
+
+Any Global Set you create in the Craft control panel is injected as its own template variable using the global set's handle. For example, a global set with the handle `siteSettings` is available as `siteSettings`:
+
+```twig
+<footer>
+  <p>{{ siteSettings.footerText }}</p>
+  <a href="{{ siteSettings.contactEmail }}">Contact us</a>
+</footer>
+```
+
+Global set variables are registered by Craft's `GlobalsExtension` Twig extension, which runs on every front-end request.
+
+## Summary table
+
+| Variable | Type | Description |
+|----------|------|-------------|
+| `craft` | `CraftVariable` | Element query methods and `craft.app` service access |
+| `currentUser` | `User\|null` | Logged-in user, or `null` |
+| `currentSite` | `Site\|null` | Active site model |
+| `primarySite` | `Site\|null` | Primary site model |
+| `now` | `DateTime` | Current date and time |
+| `today` | `DateTime` | Midnight today |
+| `tomorrow` | `DateTime` | Midnight tomorrow |
+| `yesterday` | `DateTime` | Midnight yesterday |
+| `siteName` | `string\|null` | Current site name |
+| `siteUrl` | `string\|null` | Current site base URL |
+| `systemName` | `string\|null` | System name from general settings |
+| `loginUrl` | `string` | URL to the login page |
+| `logoutUrl` | `string` | URL to log out |
+| `setPasswordUrl` | `string\|null` | URL to the set-password page (if configured) |
+| `devMode` | `bool` | Whether dev mode is active |
+| `isInstalled` | `bool` | Whether Craft is fully installed |

@@ -1,0 +1,174 @@
+---
+title: "Sections and entries: structuring your content"
+description: "Craft CMS organizes entries into sections—Singles, Channels, and Structures—each with entry types that define their custom field layout."
+---
+
+Entries are the primary content element in Craft CMS, and **sections** are the containers that organize them. Every entry belongs to exactly one section. The section determines the entry's URL format, which sites it appears on, and which entry types are available. Entry types, in turn, define the field layout—the specific set of custom fields—that an author fills out when creating or editing an entry.
+
+## Section types
+
+Craft provides three section types, each suited to a different content model.
+
+<Tabs>
+  <Tab title="Single">
+    A **Single** section holds exactly one entry. It is designed for standalone pages that have no list view—such as a homepage, an about page, or a contact page.
+
+    - One entry per section; Craft creates it automatically
+    - Optional URI (can be the site homepage using the `__home__` token)
+    - Supports drafts and revisions
+    - Ideal when content authors need to edit a unique page without creating duplicates
+
+    ```php
+    use craft\models\Section;
+
+    // Checking section type in code
+    if ($section->type === Section::TYPE_SINGLE) {
+        // this section has one canonical entry
+    }
+    ```
+
+    In Twig, access a Single's entry directly via the globals object or a dedicated query:
+
+    ```twig
+    {# Using the globals object for a Single named "homepage" #}
+    {{ craft.entries().section('homepage').one().heroHeadline }}
+    ```
+  </Tab>
+  <Tab title="Channel">
+    A **Channel** section is a flat, ordered list of entries—a blog, a news feed, a product catalog, or any collection where entries don't have a parent/child relationship.
+
+    - Unlimited entries in a flat list
+    - Entries are ordered by post date (descending) by default
+    - Each entry can have its own URL based on a configurable URI format
+    - Supports drafts, revisions, post dates, and expiry dates
+
+    ```twig
+    {# List the 10 most recent entries in a "blog" channel #}
+    {% set posts = craft.entries()
+        .section('blog')
+        .status('live')
+        .orderBy('postDate DESC')
+        .limit(10)
+        .all() %}
+
+    {% for post in posts %}
+      <article>
+        <h2><a href="{{ post.url }}">{{ post.title }}</a></h2>
+        <time>{{ post.postDate|date('F j, Y') }}</time>
+      </article>
+    {% endfor %}
+    ```
+  </Tab>
+  <Tab title="Structure">
+    A **Structure** section stores entries in a tree hierarchy. Each entry can have a parent, children, and siblings. Structures are ideal for documentation trees, nested navigation, organizational charts, or any content that has a meaningful parent/child relationship.
+
+    - Entries can be nested to any depth (configurable max levels)
+    - Drag-and-drop reordering in the control panel
+    - Ancestors, descendants, siblings available as element queries
+    - URI format can reference `{parent.uri}` to build nested paths
+
+    ```twig
+    {# Build a nested navigation from a "docs" structure #}
+    {% set rootPages = craft.entries()
+        .section('docs')
+        .level(1)
+        .all() %}
+
+    {% for page in rootPages %}
+      <li>
+        <a href="{{ page.url }}">{{ page.title }}</a>
+        {% set children = craft.entries()
+            .section('docs')
+            .descendantOf(page)
+            .level(2)
+            .all() %}
+        {% if children|length %}
+          <ul>
+            {% for child in children %}
+              <li><a href="{{ child.url }}">{{ child.title }}</a></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </li>
+    {% endfor %}
+    ```
+  </Tab>
+</Tabs>
+
+## Entry types
+
+An **entry type** defines the field layout for entries of that type. A single section can contain multiple entry types—for example, a blog section might have `article`, `video`, and `gallery` entry types, each with a different set of fields.
+
+When an author creates a new entry, they select the entry type if more than one is available. You can also set a default entry type per section.
+
+```php
+use craft\elements\Entry;
+
+// Filter entries by entry type handle
+$videos = Entry::find()
+    ->section('blog')
+    ->type('video')
+    ->all();
+```
+
+In templates:
+
+```twig
+{% for entry in entries %}
+  {% if entry.type.handle == 'video' %}
+    {# Render the video-specific fields #}
+    <video src="{{ entry.videoUrl }}"></video>
+  {% else %}
+    <p>{{ entry.summary }}</p>
+  {% endif %}
+{% endfor %}
+```
+
+<Note>
+  Entry types are standalone in Craft 5. The same entry type can be shared across multiple sections, reducing duplication when sections share common field layouts.
+</Note>
+
+## URI formats and routing
+
+Each section (except Singles with a blank URI) defines a **URI format** using object templates. Craft evaluates the template for each entry to produce the entry's URL.
+
+| Token | Resolves to |
+|-------|------------|
+| `{slug}` | The entry's slug |
+| `{postDate\|date('Y')}` | The year from the entry's post date |
+| `{section.handle}` | The section handle |
+| `{parent.uri}` | The parent entry's URI (Structure sections) |
+
+Example URI formats:
+
+```
+blog/{postDate|date('Y')}/{slug}
+→ blog/2025/my-article
+
+docs/{parent.uri}/{slug}
+→ docs/getting-started/installation
+```
+
+<Tip>
+  Set the URI format to blank on a section if you want entries that have no public URL (e.g., internal data entries used only via Matrix or relational fields).
+</Tip>
+
+## Matrix fields for flexible content blocks
+
+The **Matrix** field type lets you add repeatable, block-based content within a single entry. Each block is a mini entry with its own entry type and field layout, making Matrix ideal for page builders, structured long-form content, or any scenario where a single entry needs heterogeneous sections.
+
+```twig
+{# Render a Matrix field named "pageBuilder" #}
+{% for block in entry.pageBuilder.all() %}
+  {% if block.type.handle == 'richText' %}
+    {{ block.body|raw }}
+  {% elseif block.type.handle == 'image' %}
+    {% set img = block.image.one() %}
+    <img src="{{ img.url }}" alt="{{ img.alt }}">
+  {% elseif block.type.handle == 'callout' %}
+    <blockquote>{{ block.quote }}</blockquote>
+  {% endif %}
+{% endfor %}
+```
+
+Matrix blocks are themselves `Entry` elements (`craft\elements\Entry`) nested inside the owning entry, so they support the same querying and field access patterns as regular entries.

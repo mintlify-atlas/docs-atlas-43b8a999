@@ -1,0 +1,164 @@
+---
+title: "Creating custom utilities for the Craft CMS control panel"
+description: "Add custom utility tools to the Craft CMS control panel by creating a Utility class that defines a title, icon, HTML content, and optional actions."
+---
+
+Utilities are tools that appear under the **Utilities** section of the Craft control panel. Each utility is a self-contained panel with a title, an icon, and HTML content rendered by a static method. Craft ships with several built-in utilities, and plugins can register their own by listening to a single event.
+
+## Built-in utilities
+
+Craft registers the following utilities out of the box:
+
+| Class | Description |
+|---|---|
+| `craft\utilities\Updates` | Shows available Craft and plugin updates |
+| `craft\utilities\SystemReport` | Displays server environment and installed package info |
+| `craft\utilities\ProjectConfig` | Inspect and apply project config changes |
+| `craft\utilities\PhpInfo` | Outputs the result of `phpinfo()` |
+| `craft\utilities\SystemMessages` | Edit system email message templates (Pro edition) |
+| `craft\utilities\AssetIndexes` | Reindex asset volumes |
+| `craft\utilities\QueueManager` | View and manage the job queue |
+| `craft\utilities\ClearCaches` | Clear individual or all caches |
+| `craft\utilities\DeprecationErrors` | Review and clear deprecation notices |
+| `craft\utilities\DbBackup` | Create and download database backups |
+| `craft\utilities\FindAndReplace` | Find and replace text across field content |
+| `craft\utilities\Migrations` | Run pending migrations from the control panel |
+
+## Creating a custom utility
+
+<Steps>
+  <Step title="Create the Utility class">
+    Create a class that extends `craft\base\Utility`. Place it anywhere in your plugin's source tree—`src/utilities/` is the conventional location.
+
+    ```php src/utilities/StoreReport.php
+    <?php
+
+    namespace mynamespace\myplugin\utilities;
+
+    use Craft;
+    use craft\base\Utility;
+
+    class StoreReport extends Utility
+    {
+        /**
+         * Returns the utility's display name.
+         */
+        public static function displayName(): string
+        {
+            return Craft::t('my-plugin', 'Store Report');
+        }
+
+        /**
+         * Returns the utility's unique ID (used in the URL and permissions).
+         * Must be kebab-case.
+         */
+        public static function id(): string
+        {
+            return 'store-report';
+        }
+
+        /**
+         * Returns the utility's icon.
+         *
+         * Can be a system icon name (from src/icons/solid/), a path to an SVG
+         * file, or raw SVG markup.
+         */
+        public static function icon(): ?string
+        {
+            return Craft::getAlias('@mynamespace/myplugin/icons/store-report.svg');
+        }
+
+        /**
+         * Returns the HTML rendered in the utility panel body.
+         */
+        public static function contentHtml(): string
+        {
+            return Craft::$app->getView()->renderTemplate('my-plugin/_utilities/store-report');
+        }
+
+        /**
+         * Returns optional HTML rendered in the utility toolbar (top action area).
+         */
+        public static function toolbarHtml(): string
+        {
+            return '<button type="button" class="btn">Export CSV</button>';
+        }
+    }
+    ```
+
+    <Tip>
+      `displayName()` is inherited from `craft\base\ComponentInterface` via the `Utility` base class. Return a translated string using `Craft::t()` so your utility label is localizable.
+    </Tip>
+  </Step>
+
+  <Step title="Create the utility template">
+    Add a Twig template that `contentHtml()` renders. The template has access to all of Craft's global variables.
+
+    ```twig templates/_utilities/store-report.twig
+    <div class="utility-body">
+      <p>Total orders: <strong>{{ craft.app.yourPlugin.reports.totalOrders() }}</strong></p>
+    </div>
+    ```
+  </Step>
+
+  <Step title="Register the utility">
+    In your plugin's `init()` method, attach a listener to `Utilities::EVENT_REGISTER_UTILITIES` on the `craft\services\Utilities` class.
+
+    ```php src/Plugin.php
+    <?php
+
+    namespace mynamespace\myplugin;
+
+    use craft\base\Plugin as BasePlugin;
+    use craft\events\RegisterComponentTypesEvent;
+    use craft\services\Utilities;
+    use mynamespace\myplugin\utilities\StoreReport;
+    use yii\base\Event;
+
+    class Plugin extends BasePlugin
+    {
+        public function init(): void
+        {
+            parent::init();
+
+            Event::on(
+                Utilities::class,
+                Utilities::EVENT_REGISTER_UTILITIES,
+                function(RegisterComponentTypesEvent $event) {
+                    $event->types[] = StoreReport::class;
+                }
+            );
+        }
+    }
+    ```
+
+    After the plugin is installed, **Store Report** appears in the control panel under **Utilities**.
+  </Step>
+</Steps>
+
+## Utility interface reference
+
+Every utility must implement `craft\base\UtilityInterface`. The `craft\base\Utility` base class provides no-op defaults for optional methods, so you only need to override what you use.
+
+| Method | Required | Description |
+|---|---|---|
+| `displayName(): string` | Yes | The label shown in the Utilities nav and page title |
+| `id(): string` | Yes | Kebab-case identifier; appears in the URL (`/admin/utilities/<id>`) and permission keys |
+| `icon(): ?string` | No | System icon name, SVG file path, or raw SVG markup; defaults to `null` |
+| `contentHtml(): string` | Yes | HTML rendered in the main utility panel body |
+| `toolbarHtml(): string` | No | HTML rendered in the toolbar area above the panel body; defaults to `''` |
+| `footerHtml(): string` | No | HTML rendered below the panel body; defaults to `''` |
+| `badgeCount(): int` | No | Number shown as a badge on the nav item; return `0` to hide the badge |
+
+<Note>
+  Utility methods are all `static`, so they have no instance state. Pass data into your templates through `contentHtml()` by rendering a Twig template with variables, or by embedding them directly in the returned HTML string.
+</Note>
+
+## Permissions
+
+Craft automatically creates a permission for each registered utility using the pattern `utility:<utility-id>`. You can grant this permission to user groups through **Settings → Users → User Groups** in the control panel, or check it programmatically:
+
+```php
+$canView = Craft::$app->getUser()->getIdentity()
+    ->can('utility:store-report');
+```

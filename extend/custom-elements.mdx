@@ -1,0 +1,326 @@
+---
+title: "Building custom element types in Craft CMS"
+description: "Extend Craft CMS with custom element types by subclassing craft\\base\\Element—defining sources, statuses, field layouts, and index actions."
+---
+
+Elements are the fundamental content objects in Craft: entries, assets, users, categories, and tags are all element types. You can add your own by subclassing `craft\base\Element`, implementing `craft\base\ElementInterface`, and registering the type with Craft's element service. Once registered, your element type participates in the full Craft element ecosystem—field layouts, Live Preview, element indexes, reference tags, eager loading, and GraphQL.
+
+## Create the element class
+
+The class below shows the minimum required implementation. Methods marked as abstract in `ElementInterface` must all be present.
+
+```php src/elements/Product.php
+<?php
+
+namespace myplugin\elements;
+
+use Craft;
+use craft\base\Element;
+use craft\elements\conditions\ElementCondition;
+use craft\elements\db\ElementQueryInterface;
+use craft\models\FieldLayout;
+use myplugin\elements\db\ProductQuery;
+
+class Product extends Element
+{
+    // ------------------------------------------------------------------
+    // Static info
+    // ------------------------------------------------------------------
+
+    public static function displayName(): string
+    {
+        return Craft::t('my-plugin', 'Product');
+    }
+
+    public static function lowerDisplayName(): string
+    {
+        return Craft::t('my-plugin', 'product');
+    }
+
+    public static function pluralDisplayName(): string
+    {
+        return Craft::t('my-plugin', 'Products');
+    }
+
+    public static function pluralLowerDisplayName(): string
+    {
+        return Craft::t('my-plugin', 'products');
+    }
+
+    /**
+     * The handle used in element reference tags, e.g. {product:123}.
+     * Return null to opt out of reference tag support.
+     */
+    public static function refHandle(): ?string
+    {
+        return 'product';
+    }
+
+    public static function hasTitles(): bool
+    {
+        return true;
+    }
+
+    public static function hasStatuses(): bool
+    {
+        return true;
+    }
+
+    public static function isLocalized(): bool
+    {
+        return false;
+    }
+
+    // ------------------------------------------------------------------
+    // Element query
+    // ------------------------------------------------------------------
+
+    /**
+     * Returns a new ProductQuery for querying elements of this type.
+     * The returned object must implement ElementQueryInterface.
+     */
+    public static function find(): ElementQueryInterface
+    {
+        return new ProductQuery(static::class);
+    }
+
+    // ------------------------------------------------------------------
+    // Element index sources
+    // ------------------------------------------------------------------
+
+    /**
+     * Returns the source definitions shown in the element index sidebar.
+     * Override defineSources() instead of sources() when extending Element.
+     */
+    protected static function defineSources(string $context): array
+    {
+        return [
+            [
+                'key'      => '*',
+                'label'    => Craft::t('my-plugin', 'All products'),
+                'criteria' => [],
+            ],
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // Table attributes
+    // ------------------------------------------------------------------
+
+    /**
+     * Returns all table columns available on the element index.
+     */
+    protected static function defineTableAttributes(): array
+    {
+        return [
+            'title' => ['label' => Craft::t('app', 'Title')],
+            'sku'   => ['label' => Craft::t('my-plugin', 'SKU')],
+            'price' => ['label' => Craft::t('my-plugin', 'Price')],
+            'dateCreated' => ['label' => Craft::t('app', 'Date Created')],
+        ];
+    }
+
+    protected static function defineDefaultTableAttributes(string $source): array
+    {
+        return ['title', 'sku', 'price', 'dateCreated'];
+    }
+
+    // ------------------------------------------------------------------
+    // Field layouts
+    // ------------------------------------------------------------------
+
+    /**
+     * Returns all field layouts associated with this element type.
+     * Craft uses this to populate the field layout designer in Settings.
+     */
+    public function getFieldLayout(): ?FieldLayout
+    {
+        return Craft::$app->fields->getLayoutByType(static::class);
+    }
+}
+```
+
+<Note>
+`craft\base\Element` already provides default implementations for many `ElementInterface` methods. Override only the ones relevant to your element type.
+</Note>
+
+## Key methods explained
+
+<AccordionGroup>
+  <Accordion title="displayName() / lowerDisplayName() / pluralDisplayName()">
+    These static methods return the human-readable name of your element type in different forms. Craft uses them in headings, flash messages, and the control panel nav. Wrap each string with `Craft::t()` for translation support. `pluralLowerDisplayName()` combines both transforms and is used in sentences like "3 products found".
+  </Accordion>
+
+  <Accordion title="refHandle()">
+    Returns the short handle used in element reference tags (e.g. `{product:123:title}`). Return `null` to opt out. Handles must be unique across all registered element types.
+  </Accordion>
+
+  <Accordion title="hasTitles()">
+    When `true`, Craft adds a **Title** field to the element's field layout and stores the value in the `elements_sites` table. Set to `false` for headless or programmatic element types that do not need a human-readable title.
+  </Accordion>
+
+  <Accordion title="hasStatuses()">
+    When `true`, the element index shows a **Status** filter and each element row displays a status indicator dot. You can customize available statuses by overriding `statuses()`.
+  </Accordion>
+
+  <Accordion title="defineSources()">
+    Defines the sidebar entries on the element index page. Each source is an associative array with at minimum a `key` and `label`. Use the `criteria` key to pre-filter the element query when that source is selected. Override `defineSources()` (not `sources()`) when subclassing `Element`.
+  </Accordion>
+
+  <Accordion title="defineTableAttributes()">
+    Returns every column that can appear on the element index table. The key is the attribute handle; the value is an array with at minimum a `label`. Craft merges this with any attributes registered via `EVENT_REGISTER_TABLE_ATTRIBUTES`.
+  </Accordion>
+
+  <Accordion title="find()">
+    Returns a new `ElementQueryInterface` instance used to query for elements of this type. Override this to return a custom query subclass (see [ElementQuery subclass](#elementquery-subclass) below).
+  </Accordion>
+
+  <Accordion title="getFieldLayout()">
+    Returns the `craft\models\FieldLayout` associated with the element being edited. The field layout drives which custom fields appear on the element's edit screen.
+  </Accordion>
+</AccordionGroup>
+
+## ElementQuery subclass
+
+Every custom element type needs a companion query class that extends `craft\elements\db\ElementQuery`. This class defines custom query parameters and joins them to your element's database table.
+
+```php src/elements/db/ProductQuery.php
+<?php
+
+namespace myplugin\elements\db;
+
+use craft\elements\db\ElementQuery;
+use craft\helpers\Db;
+
+class ProductQuery extends ElementQuery
+{
+    /** @var string|string[]|null */
+    public mixed $sku = null;
+
+    public function sku(mixed $value): static
+    {
+        $this->sku = $value;
+        return $this;
+    }
+
+    protected function beforePrepare(): bool
+    {
+        // Join the custom products table
+        $this->joinElementTable('products');
+
+        // Select custom columns
+        $this->query->select([
+            'products.sku',
+            'products.price',
+        ]);
+
+        if ($this->sku !== null) {
+            $this->subQuery->andWhere(Db::parseParam('products.sku', $this->sku));
+        }
+
+        return parent::beforePrepare();
+    }
+}
+```
+
+<Warning>
+You must create the `products` database table yourself, typically via a plugin migration. The table must have an `id` column that references `elements.id` with a foreign key.
+</Warning>
+
+## Register the element type
+
+Register your element type from your plugin's `init()` method using the `EVENT_REGISTER_ELEMENT_TYPES` event on `craft\services\Elements`.
+
+```php src/Plugin.php
+<?php
+
+namespace myplugin;
+
+use craft\events\RegisterComponentTypesEvent;
+use craft\services\Elements;
+use myplugin\elements\Product;
+use yii\base\Event;
+
+class Plugin extends \craft\base\Plugin
+{
+    public function init(): void
+    {
+        parent::init();
+
+        Event::on(
+            Elements::class,
+            Elements::EVENT_REGISTER_ELEMENT_TYPES,
+            function(RegisterComponentTypesEvent $event) {
+                $event->types[] = Product::class;
+            }
+        );
+    }
+}
+```
+
+## Add custom statuses
+
+Override `statuses()` to define the statuses your element type supports, and `getStatus()` to return the status for a specific element instance.
+
+```php src/elements/Product.php
+public static function statuses(): array
+{
+    return [
+        self::STATUS_ENABLED  => ['label' => Craft::t('app', 'Enabled'),  'color' => 'green'],
+        self::STATUS_DISABLED => ['label' => Craft::t('app', 'Disabled'), 'color' => 'red'],
+        'outOfStock'          => ['label' => Craft::t('my-plugin', 'Out of stock'), 'color' => 'orange'],
+    ];
+}
+
+public function getStatus(): ?string
+{
+    if (!$this->enabled) {
+        return self::STATUS_DISABLED;
+    }
+
+    if ($this->stock === 0) {
+        return 'outOfStock';
+    }
+
+    return self::STATUS_ENABLED;
+}
+```
+
+## Register field layouts
+
+To make your element type's field layout editable under **Settings**, listen to `EVENT_REGISTER_FIELD_LAYOUTS` and include your layout.
+
+```php src/Plugin.php
+use craft\base\Element;
+use craft\events\RegisterElementFieldLayoutsEvent;
+use craft\models\FieldLayout;
+
+Event::on(
+    Product::class,
+    Element::EVENT_REGISTER_FIELD_LAYOUTS,
+    function(RegisterElementFieldLayoutsEvent $event) {
+        $fieldLayout = Craft::$app->fields->getLayoutByType(Product::class);
+        if ($fieldLayout) {
+            $event->fieldLayouts[] = $fieldLayout;
+        }
+    }
+);
+```
+
+## Register bulk actions
+
+Override `defineActions()` to add bulk actions to the element index toolbar.
+
+```php src/elements/Product.php
+protected static function defineActions(string $source): array
+{
+    return [
+        \craft\elements\actions\SetStatus::class,
+        \craft\elements\actions\Delete::class,
+    ];
+}
+```
+
+<Tip>
+For sortable element types, override `defineSortOptions()` to add columns to the **Sort by** dropdown on the element index.
+</Tip>

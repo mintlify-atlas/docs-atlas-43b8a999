@@ -1,0 +1,256 @@
+---
+title: "Creating custom field types for Craft CMS"
+description: "Build a custom field type in Craft CMS by extending craft\\base\\Field and implementing the required interface methods for storage and rendering."
+---
+
+Custom field types let you extend Craft's content model with purpose-built inputs and storage logic. Every field type is a PHP class that extends `craft\base\Field`, implements `craft\base\FieldInterface`, and uses the `craft\base\FieldTrait`. Once registered, your field type appears alongside built-in types in any field layout editor.
+
+## Create the field class
+
+Create a class that extends `craft\base\Field`. The minimal skeleton below covers every method you must implement.
+
+```php src/fields/WordCount.php
+<?php
+
+namespace myplugin\fields;
+
+use Craft;
+use craft\base\ElementInterface;
+use craft\base\Field;
+use yii\db\Schema;
+
+class WordCount extends Field
+{
+    /**
+     * Human-readable name shown in the field-type picker.
+     */
+    public static function displayName(): string
+    {
+        return Craft::t('my-plugin', 'Word Count');
+    }
+
+    /**
+     * The SVG icon shown beside the field name. Return a system icon name,
+     * a path to an SVG file, or raw SVG markup.
+     */
+    public static function icon(): string
+    {
+        return 'text';
+    }
+
+    /**
+     * The DB column type(s) used to store values inside elements_sites.content.
+     * Return null if the field manages its own storage entirely.
+     */
+    public static function dbType(): array|string|null
+    {
+        return Schema::TYPE_INTEGER;
+    }
+
+    /**
+     * The PHPDoc type string for the generated CustomFieldBehavior class.
+     */
+    public static function phpType(): string
+    {
+        return 'int|null';
+    }
+
+    /**
+     * Renders the settings form shown in the field's edit screen.
+     * Return null if the field has no configurable settings.
+     */
+    public function getSettingsHtml(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Renders the input HTML shown inside a field layout.
+     *
+     * @param mixed $value The normalized field value (from normalizeValue()).
+     * @param ElementInterface|null $element The element being edited.
+     */
+    public function getInputHtml(mixed $value, ?ElementInterface $element): string
+    {
+        return Craft::$app->view->renderTemplate('my-plugin/_fields/word-count', [
+            'field' => $this,
+            'value' => $value,
+            'element' => $element,
+        ]);
+    }
+
+    /**
+     * Transforms the raw value coming from the database (or POST data) into
+     * the PHP representation your templates and code will work with.
+     */
+    public function normalizeValue(mixed $value, ?ElementInterface $element): mixed
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * Transforms the PHP value back into something safe to write to the DB.
+     * The default implementation returns the value unchanged, so only override
+     * this when you need custom serialization.
+     */
+    public function serializeValue(mixed $value, ?ElementInterface $element): mixed
+    {
+        return $value !== null ? (int) $value : null;
+    }
+}
+```
+
+<Note>
+`getContentColumnType()` was removed in Craft 5. Use the static `dbType()` method instead, which returns a Yii schema type constant or an associative array of sub-column types for composite values.
+</Note>
+
+## Key methods explained
+
+<AccordionGroup>
+  <Accordion title="displayName()">
+    A static method that returns the human-readable label shown in the field-type picker inside the control panel. Wrap the string with `Craft::t('plugin-handle', '...')` so it participates in translation.
+  </Accordion>
+
+  <Accordion title="icon()">
+    Returns the icon used alongside the field name. Accepts a system icon name from `src/icons/solid/` (e.g. `'text'`), an absolute path to an SVG file, or a raw SVG string. Required since Craft 5.
+  </Accordion>
+
+  <Accordion title="dbType()">
+    Tells Craft what column type(s) to use for functional indexes against `elements_sites.content`. Return a `\yii\db\Schema::TYPE_*` constant for scalar values, an associative array for composite values (e.g. `['date' => Schema::TYPE_DATETIME, 'tz' => Schema::TYPE_STRING]`), or `null` if the field stores data elsewhere.
+  </Accordion>
+
+  <Accordion title="phpType()">
+    Returns a PHPDoc type string (e.g. `'string|null'`, `'int|null'`) that is written into the generated `CustomFieldBehavior` class, enabling IDE autocompletion on elements.
+  </Accordion>
+
+  <Accordion title="getSettingsHtml()">
+    Returns the HTML for the field's settings form. Render a Twig template with `Craft::$app->view->renderTemplate()`, passing any settings properties you need. Return `null` if the field has no configurable settings.
+  </Accordion>
+
+  <Accordion title="getInputHtml()">
+    Returns the HTML rendered inside the field layout editor. The `$value` parameter receives whatever `normalizeValue()` returned. Any `id` and `name` attributes in the returned markup are automatically namespaced by Craft—use `Craft::$app->view->namespaceInputId()` when you need to target them from JavaScript.
+  </Accordion>
+
+  <Accordion title="normalizeValue()">
+    Converts the raw value (a database string, a POST array, or `null`) into the PHP representation your code will consume. Called whenever Craft reads a field value from the database or from POST data.
+  </Accordion>
+
+  <Accordion title="serializeValue()">
+    Converts the normalized PHP value back into a scalar or array that can be JSON-encoded and written to `elements_sites.content`. The base `Field` class returns the value unchanged, so only override this when your normalized value is not directly storable.
+  </Accordion>
+</AccordionGroup>
+
+## Register the field type
+
+Register your field type from a plugin's `init()` method by listening to the `EVENT_REGISTER_FIELD_TYPES` event on `craft\services\Fields`.
+
+```php src/Plugin.php
+<?php
+
+namespace myplugin;
+
+use craft\events\RegisterComponentTypesEvent;
+use craft\services\Fields;
+use myplugin\fields\WordCount;
+use yii\base\Event;
+
+class Plugin extends \craft\base\Plugin
+{
+    public function init(): void
+    {
+        parent::init();
+
+        Event::on(
+            Fields::class,
+            Fields::EVENT_REGISTER_FIELD_TYPES,
+            function(RegisterComponentTypesEvent $event) {
+                $event->types[] = WordCount::class;
+            }
+        );
+    }
+}
+```
+
+## Add field settings
+
+If your field type has configurable options, add public properties and render a settings form.
+
+<CodeGroup>
+
+```php src/fields/WordCount.php
+// Add a public property for each setting
+public int $minWords = 0;
+public ?int $maxWords = null;
+
+public function getSettingsHtml(): ?string
+{
+    return Craft::$app->view->renderTemplate('my-plugin/_fields/word-count-settings', [
+        'field' => $this,
+    ]);
+}
+
+public function defineRules(): array
+{
+    $rules = parent::defineRules();
+    $rules[] = [['minWords'], 'integer', 'min' => 0];
+    $rules[] = [['maxWords'], 'integer', 'min' => 1];
+    return $rules;
+}
+```
+
+```twig templates/_fields/word-count-settings.twig
+{{ forms.textField({
+    label: 'Minimum words'|t('my-plugin'),
+    id: 'minWords',
+    name: 'minWords',
+    value: field.minWords,
+    type: 'number',
+}) }}
+
+{{ forms.textField({
+    label: 'Maximum words'|t('my-plugin'),
+    id: 'maxWords',
+    name: 'maxWords',
+    value: field.maxWords,
+    type: 'number',
+}) }}
+```
+
+</CodeGroup>
+
+## Translation support
+
+Override `supportedTranslationMethods()` to declare which translation strategies your field supports. Craft uses this to populate the **Translation Method** dropdown in the field's settings.
+
+```php
+public static function supportedTranslationMethods(): array
+{
+    return [
+        self::TRANSLATION_METHOD_NONE,
+        self::TRANSLATION_METHOD_SITE,
+        self::TRANSLATION_METHOD_LANGUAGE,
+    ];
+}
+```
+
+<Tip>
+If your field value is not a simple scalar (for example, it is an object or array), make sure `serializeValue()` returns something JSON-safe. Craft stores all field values as JSON inside `elements_sites.content`.
+</Tip>
+
+## Handle element lifecycle events
+
+`craft\base\Field` fires several events around the element save/delete lifecycle that you can hook into from within your field class.
+
+| Constant | When it fires |
+|---|---|
+| `EVENT_BEFORE_ELEMENT_SAVE` | Just before the element is saved |
+| `EVENT_AFTER_ELEMENT_SAVE` | After the element is saved |
+| `EVENT_AFTER_ELEMENT_PROPAGATE` | After the element is saved and propagated to other sites |
+| `EVENT_BEFORE_ELEMENT_DELETE` | Just before the element is deleted |
+| `EVENT_AFTER_ELEMENT_DELETE` | After the element is deleted |
+
+Override the corresponding methods (`beforeElementSave()`, `afterElementSave()`, etc.) to run custom logic at each stage—for example, to store relational data in a separate table.

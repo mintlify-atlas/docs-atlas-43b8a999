@@ -1,0 +1,100 @@
+---
+title: "Craft CMS server requirements"
+description: "PHP version, database, and PHP extension requirements for running Craft CMS 5 on Apache, Nginx, or any modern PHP hosting environment."
+---
+
+Before installing Craft CMS 5, confirm that your server meets the following requirements. Most modern PHP hosting environments satisfy these out of the box, but shared hosts may need extension adjustments.
+
+## PHP
+
+Craft CMS 5 requires **PHP 8.2 or later** (`^8.2`).
+
+### Required extensions
+
+All of the following extensions must be enabled. Composer will warn you if any are missing before installation completes.
+
+<AccordionGroup>
+  <Accordion title="bcmath">
+    Arbitrary precision mathematics. Used for numeric calculations within Craft.
+  </Accordion>
+  <Accordion title="curl">
+    HTTP client. Used to communicate with external services, update checks, and the Plugin Store.
+  </Accordion>
+  <Accordion title="dom">
+    DOM manipulation. Used for HTML and XML parsing.
+  </Accordion>
+  <Accordion title="intl">
+    Internationalization. Used for locale-aware string handling, date formatting, and number formatting.
+  </Accordion>
+  <Accordion title="json">
+    JSON encoding and decoding. Required throughout the application and its APIs.
+  </Accordion>
+  <Accordion title="mbstring">
+    Multibyte string functions. Required for correct UTF-8 text handling.
+  </Accordion>
+  <Accordion title="openssl">
+    Cryptographic functions. Used for security key operations and encrypted storage.
+  </Accordion>
+  <Accordion title="pcre">
+    Perl-compatible regular expressions. Used extensively for string matching and parsing.
+  </Accordion>
+  <Accordion title="pdo">
+    PHP Data Objects. The database abstraction layer Craft uses to connect to MySQL and PostgreSQL.
+  </Accordion>
+  <Accordion title="zip">
+    ZIP archive handling. Used when installing plugins and processing uploaded archives.
+  </Accordion>
+</AccordionGroup>
+
+### Recommended extensions
+
+<Tip>
+  Install `imagick` for the best image transformation support. It handles more formats and provides higher-quality resizing than GD alone.
+</Tip>
+
+| Extension | Benefit |
+|-----------|---------|
+| `imagick` | Adds support for more image processing formats and options. |
+| `exif` | Adds support for parsing image EXIF data. |
+| `iconv` | Adds support for more character encodings than PHP's built-in `mb_convert_encoding()` function, which Craft uses when converting strings to UTF-8. |
+
+## Database
+
+Craft CMS supports the following database systems:
+
+| Database | Supported versions |
+|----------|--------------------|
+| **MySQL** | 8.0+ (recommended: 8.0+) |
+| **MariaDB** | 10.5+ |
+| **PostgreSQL** | 13+ |
+
+The database driver is selected via the `CRAFT_DB_DRIVER` environment variable (`mysql` or `pgsql`).
+
+## Web server
+
+Craft requires URL rewriting so that all requests are routed through `index.php`.
+
+<AccordionGroup>
+  <Accordion title="Apache">
+    Enable `mod_rewrite` and set `AllowOverride All` on your document root so that Craft's `.htaccess` file is respected. The `.htaccess` file ships with new Craft projects and handles rewriting automatically.
+
+    ```apacheconf
+    <Directory "/var/www/html">
+        AllowOverride All
+    </Directory>
+    ```
+  </Accordion>
+  <Accordion title="Nginx">
+    Add a `try_files` directive to your server block so that requests fall through to `index.php`:
+
+    ```nginx
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Memory and limits
+
+Craft does not enforce specific memory limits, but image transforms and large imports benefit from a generous `memory_limit`. A value of `256M` or higher is recommended for most projects.

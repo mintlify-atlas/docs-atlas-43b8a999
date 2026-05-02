@@ -1,0 +1,229 @@
+---
+title: "Accessing Craft services in plugins and templates"
+description: "Craft CMS exposes all functionality through service objects accessible via Craft::$app—covering entries, assets, users, fields, and more."
+---
+
+Craft organises all of its functionality into service objects that are registered as components on the application instance. You can reach any service from PHP via `Craft::$app->serviceName` and from Twig templates via `craft.app.serviceName`. Services are lazy-loaded the first time they are accessed, so referencing one you don't need won't add overhead.
+
+## Accessing services in PHP
+
+```php
+// Save an element
+Craft::$app->elements->saveElement($element);
+
+// Query entries
+$entries = \craft\elements\Entry::find()
+    ->section('blog')
+    ->all();
+
+// Get a field by handle
+$field = Craft::$app->fields->getFieldByHandle('myField');
+```
+
+## Available services
+
+The following services are available on every Craft request through `Craft::$app`:
+
+| Property | Class | Purpose |
+|---|---|---|
+| `elements` | `craft\services\Elements` | Save, delete, query, and manage all element types |
+| `entries` | `craft\services\Entries` | Entry-specific operations and section management |
+| `assets` | `craft\services\Assets` | Asset uploads, transforms, and volume management |
+| `fields` | `craft\services\Fields` | Field definitions, layouts, and type registration |
+| `users` | `craft\services\Users` | User accounts, permissions, and authentication |
+| `sites` | `craft\services\Sites` | Multi-site configuration and locale management |
+| `plugins` | `craft\services\Plugins` | Plugin installation, lifecycle, and settings |
+| `gql` | `craft\services\Gql` | GraphQL schema and token management |
+| `projectConfig` | `craft\services\ProjectConfig` | Version-controlled site structure |
+| `security` | `yii\base\Security` | Hashing, encryption, and random value generation |
+| `search` | `craft\services\Search` | Full-text search index operations |
+
+## Common usage patterns
+
+### Elements
+
+```php
+use craft\elements\Entry;
+use craft\services\Elements;
+
+// Save an element
+Craft::$app->elements->saveElement($entry);
+
+// Delete an element
+Craft::$app->elements->deleteElement($entry);
+
+// Query elements using the element query API
+$latestEntries = Entry::find()
+    ->section('news')
+    ->orderBy('postDate DESC')
+    ->limit(10)
+    ->all();
+```
+
+### Entries
+
+```php
+use craft\services\Entries;
+
+// Get all sections
+$sections = Craft::$app->entries->getAllSections();
+
+// Get a section by handle
+$section = Craft::$app->entries->getSectionByHandle('blog');
+```
+
+### Assets
+
+```php
+use craft\elements\Asset;
+
+// Find assets in a volume
+$assets = Asset::find()
+    ->volume('images')
+    ->kind('image')
+    ->all();
+
+// Save an asset
+Craft::$app->elements->saveElement($asset);
+```
+
+### Fields
+
+```php
+// Get all fields
+$fields = Craft::$app->fields->getAllFields();
+
+// Get a field by handle
+$field = Craft::$app->fields->getFieldByHandle('bodyContent');
+
+// Get a field layout by ID
+$layout = Craft::$app->fields->getLayoutById($layoutId);
+```
+
+### Users
+
+```php
+use craft\elements\User;
+
+// Get the current user
+$currentUser = Craft::$app->user->getIdentity();
+
+// Find users in a group
+$editors = User::find()
+    ->group('editors')
+    ->all();
+
+// Check permissions
+if (Craft::$app->user->checkPermission('editEntries:' . $section->uid)) {
+    // User can edit entries in this section
+}
+```
+
+### Sites
+
+```php
+// Get all sites
+$sites = Craft::$app->sites->getAllSites();
+
+// Get the primary site
+$primary = Craft::$app->sites->getPrimarySite();
+
+// Get the current site
+$current = Craft::$app->sites->getCurrentSite();
+```
+
+### Security
+
+```php
+// Hash a password
+$hash = Craft::$app->security->hashPassword($plainText);
+
+// Verify a password
+$valid = Craft::$app->security->validatePassword($plainText, $hash);
+
+// Generate a random string
+$token = Craft::$app->security->generateRandomString(32);
+```
+
+## Accessing services in Twig
+
+All services are also available in templates via `craft.app`:
+
+```twig
+{# Get the current site name #}
+{{ craft.app.sites.currentSite.name }}
+
+{# Check if a plugin is installed #}
+{% if craft.app.plugins.isPluginInstalled('commerce') %}
+  {# Commerce-specific markup #}
+{% endif %}
+
+{# Get a field by handle #}
+{% set field = craft.app.fields.getFieldByHandle('myField') %}
+```
+
+<Note>
+  Twig templates run in a sandboxed environment. Certain service methods that perform writes or have side effects may not be available depending on the template context.
+</Note>
+
+## Creating custom services
+
+You can add your own services to a plugin by declaring them as Yii components in your plugin's `config()` method:
+
+```php src/Plugin.php
+<?php
+
+namespace mynamespace\myplugin;
+
+use craft\base\Plugin as BasePlugin;
+use mynamespace\myplugin\services\OrdersService;
+
+class Plugin extends BasePlugin
+{
+    public static function config(): array
+    {
+        return [
+            'components' => [
+                'orders' => ['class' => OrdersService::class],
+            ],
+        ];
+    }
+}
+```
+
+The service class itself extends `yii\base\Component`:
+
+```php src/services/OrdersService.php
+<?php
+
+namespace mynamespace\myplugin\services;
+
+use yii\base\Component;
+
+class OrdersService extends Component
+{
+    public function getOrderById(int $id): ?array
+    {
+        // Your logic here
+        return null;
+    }
+}
+```
+
+Once registered, access your service via the plugin instance:
+
+```php
+// From anywhere in PHP
+\mynamespace\myplugin\Plugin::getInstance()->orders->getOrderById(42);
+```
+
+<Tip>
+  Adding a `@property-read` DocBlock to your plugin class enables IDE autocomplete for your custom service properties.
+
+  ```php
+  /**
+   * @property-read OrdersService $orders
+   */
+  class Plugin extends BasePlugin
+  ```
+</Tip>

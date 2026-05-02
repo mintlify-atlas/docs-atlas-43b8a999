@@ -1,0 +1,138 @@
+---
+title: "Elements: Craft's core content building blocks"
+description: "Learn how elements—entries, assets, users, categories, and tags—form the foundation of all content in Craft CMS and how to work with them."
+---
+
+Elements are the fundamental objects that hold content in Craft CMS. Everything you author, upload, or manage—pages, images, user accounts, global content—is an element. Each element type has its own fields, query interface, and lifecycle, but all share a common base that provides statuses, drafts, revisions, custom fields, and site awareness.
+
+## Element types
+
+Craft ships with seven built-in element types. Plugins can register additional types by implementing `ElementInterface`.
+
+<CardGroup cols={2}>
+  <Card title="Entry" icon="file-text">
+    The most common content type. Entries live inside sections and support drafts, revisions, post/expiry dates, and per-entry-type field layouts.
+  </Card>
+  <Card title="Asset" icon="image">
+    Files uploaded to a volume (local or cloud). Assets have their own field layout, image transforms, focal points, and an `alt` field.
+  </Card>
+  <Card title="User" icon="user">
+    Registered accounts in the system. Users belong to groups, can be assigned permissions, and have an extensible field layout.
+  </Card>
+  <Card title="Category" icon="folder">
+    Hierarchical taxonomy terms organized into category groups. Each group has its own field layout and optional URL format.
+  </Card>
+  <Card title="Tag" icon="tag">
+    Lightweight, flat taxonomy terms. Tags belong to a tag group and can be related to other elements via the Tags field.
+  </Card>
+  <Card title="Address" icon="map-pin">
+    Structured postal address records. Addresses are nested elements owned by another element (e.g., a user or entry).
+  </Card>
+  <Card title="GlobalSet" icon="globe">
+    Site-wide singleton content. Global sets are always available in templates without a query and support custom field layouts.
+  </Card>
+</CardGroup>
+
+## Element statuses
+
+All elements carry an enabled/disabled flag. Some element types layer additional statuses on top of that.
+
+| Status | Applies to | Meaning |
+|--------|-----------|---------|
+| `enabled` | All elements | Publicly visible (subject to type-specific rules) |
+| `disabled` | All elements | Hidden from front-end queries by default |
+| `live` | Entries | Enabled, post date is in the past, no expiry date (or expiry is in the future) |
+| `pending` | Entries | Enabled, but post date is in the future |
+| `expired` | Entries | Enabled, but expiry date has passed |
+| `draft` | Entries (and others with draft support) | An unpublished draft of a canonical element |
+
+These constants are defined on the base `Element` class and on `Entry`:
+
+```php
+// craft\base\Element
+Element::STATUS_ENABLED   // 'enabled'
+Element::STATUS_DISABLED  // 'disabled'
+Element::STATUS_ARCHIVED  // 'archived'
+Element::STATUS_DRAFT     // 'draft'
+
+// craft\elements\Entry
+Entry::STATUS_LIVE     // 'live'
+Entry::STATUS_PENDING  // 'pending'
+Entry::STATUS_EXPIRED  // 'expired'
+```
+
+<Note>
+  Front-end element queries automatically filter to enabled, live elements. Pass `.status(null)` to a query to include all statuses.
+</Note>
+
+## Drafts and revisions
+
+Entries (and any element type that opts in via `hasDrafts()`) support **drafts** — provisional saved states that don't affect the published element until they are applied. Every time a canonical entry is saved, Craft can create a **revision** so you can roll back to earlier versions.
+
+The `DraftBehavior` and `RevisionBehavior` classes are attached to draft/revision instances at runtime. You can detect them in code:
+
+```php
+if ($entry->getIsDraft()) {
+    // working with a draft
+}
+
+if ($entry->getIsRevision()) {
+    // working with a stored revision
+}
+```
+
+## Querying elements
+
+Every element type exposes a static `find()` method that returns a typed query object. The query follows an ActiveRecord-style fluent interface.
+
+```php
+use craft\elements\Entry;
+
+// Fetch the 10 most recent live entries from the "news" section
+$entries = Entry::find()
+    ->section('news')
+    ->status('live')
+    ->orderBy('postDate DESC')
+    ->limit(10)
+    ->all();
+
+// Fetch a single entry by slug
+$entry = Entry::find()
+    ->slug('my-article')
+    ->one();
+```
+
+The same queries are available in Twig via the element's craft tag helper:
+
+```twig
+{% set entries = craft.entries()
+    .section('news')
+    .limit(10)
+    .all() %}
+
+{% for entry in entries %}
+  <h2>{{ entry.title }}</h2>
+{% endfor %}
+```
+
+<Tip>
+  Use eager loading (`.with(['fieldHandle'])`) when looping over elements that each have relational fields. This avoids N+1 database queries.
+</Tip>
+
+## Custom element types
+
+Plugins can introduce new element types by extending `craft\base\Element` and implementing `ElementInterface`. Register the type by listening to the `Elements::EVENT_REGISTER_ELEMENT_TYPES` event inside a plugin's `init()` method.
+
+```php
+use craft\events\RegisterComponentTypesEvent;
+use craft\services\Elements;
+use yii\base\Event;
+
+Event::on(
+    Elements::class,
+    Elements::EVENT_REGISTER_ELEMENT_TYPES,
+    function(RegisterComponentTypesEvent $event) {
+        $event->types[] = MyElementType::class;
+    }
+);
+```

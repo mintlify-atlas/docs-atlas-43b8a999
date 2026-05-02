@@ -1,0 +1,251 @@
+---
+title: "Twig templating in Craft CMS"
+description: "Learn how Craft CMS uses Twig for server-side templating, including layouts, includes, macros, and Craft-specific tags and filters."
+---
+
+Craft CMS uses [Twig](https://twig.symfony.com/) as its template engine. Templates live in your project's `templates/` directory and are rendered server-side before being sent to the browser. Craft extends Twig with its own tags, filters, and functions to make common CMS tasks straightforward.
+
+## Template directory structure
+
+All front-end templates go in the `templates/` folder at the root of your project. Craft resolves URLs to template paths automatically—a request for `/about` will look for `templates/about.twig` or `templates/about/index.twig`.
+
+```
+my-project/
+├── templates/
+│   ├── _layouts/
+│   │   └── base.twig
+│   ├── _includes/
+│   │   └── nav.twig
+│   ├── index.twig
+│   ├── about.twig
+│   └── news/
+│       ├── index.twig
+│       └── _entry.twig
+```
+
+<Note>
+  Files and folders prefixed with an underscore (e.g. `_layouts/`) are private templates. They cannot be accessed directly via a URL and must be included or extended by other templates.
+</Note>
+
+## Basic Twig syntax
+
+Twig has three primary delimiters:
+
+| Syntax | Purpose |
+|--------|---------|
+| `{{ ... }}` | Output a variable or expression |
+| `{% ... %}` | Execute a tag (logic, loops, conditionals) |
+| `{# ... #}` | Comment — not rendered in output |
+
+```twig
+{# This is a comment and won't appear in the HTML #}
+
+{# Output a variable #}
+<h1>{{ entry.title }}</h1>
+
+{# Execute logic #}
+{% if entry.summary %}
+  <p>{{ entry.summary }}</p>
+{% endif %}
+```
+
+## Setting variables
+
+Use `{% set %}` to assign a value to a variable:
+
+```twig
+{% set greeting = 'Hello, world!' %}
+{% set items = ['apple', 'banana', 'cherry'] %}
+{% set isLoggedIn = currentUser is not null %}
+
+<p>{{ greeting }}</p>
+```
+
+## Craft-specific tags
+
+Craft adds several custom Twig tags on top of standard Twig.
+
+### `{% cache %}`
+
+Wraps a block of template output in a database cache. Craft invalidates the cache automatically when related elements are saved.
+
+```twig
+{% cache %}
+  {% set entries = craft.entries().section('news').limit(5).all() %}
+  {% for entry in entries %}
+    <h2>{{ entry.title }}</h2>
+  {% endfor %}
+{% endcache %}
+```
+
+### `{% paginate %}`
+
+Paginates an element query across multiple pages. Craft handles the page parameter and provides a `pageInfo` object with navigation helpers.
+
+```twig
+{% paginate craft.entries().section('blog').limit(10) as pageInfo, entries %}
+
+{% for entry in entries %}
+  <article>
+    <h2><a href="{{ entry.url }}">{{ entry.title }}</a></h2>
+  </article>
+{% endfor %}
+
+{% if pageInfo.prevUrl %}
+  <a href="{{ pageInfo.prevUrl }}">Previous</a>
+{% endif %}
+{% if pageInfo.nextUrl %}
+  <a href="{{ pageInfo.nextUrl }}">Next</a>
+{% endif %}
+```
+
+### `{% requireLogin %}` and `{% requirePermission %}`
+
+Protect a template so only authenticated users (or users with a specific permission) can access it:
+
+```twig
+{% requireLogin %}
+
+<p>Welcome, {{ currentUser.fullName }}.</p>
+```
+
+```twig
+{% requirePermission 'accessPlugin-myPlugin' %}
+```
+
+## Filters
+
+Craft adds many filters on top of standard Twig. A few frequently used ones:
+
+```twig
+{# Translate a string #}
+{{ "Submit"|t }}
+
+{# Format a date #}
+{{ entry.postDate|date('F j, Y') }}
+
+{# Convert Markdown to HTML #}
+{{ entry.body|markdown }}
+
+{# Truncate to 120 characters #}
+{{ entry.summary|truncate(120) }}
+
+{# Parse reference tags like {entry:123} #}
+{{ entry.body|parseRefs }}
+```
+
+## Displaying an entry
+
+Here is a complete, real-world template that displays a single entry's fields:
+
+<CodeGroup>
+
+```twig templates/news/_entry.twig
+{# Require entry to exist #}
+{% if not entry is defined %}
+  {% exit 404 %}
+{% endif %}
+
+{% extends '_layouts/base' %}
+
+{% block content %}
+  <article>
+    <header>
+      <h1>{{ entry.title }}</h1>
+      <time datetime="{{ entry.postDate|atom }}">
+        {{ entry.postDate|date('F j, Y') }}
+      </time>
+    </header>
+
+    {% if entry.featuredImage | length %}
+      {% set image = entry.featuredImage.one() %}
+      {% if image %}
+        <img src="{{ image.url }}" alt="{{ image.alt ?? image.title }}">
+      {% endif %}
+    {% endif %}
+
+    <div class="body">
+      {{ entry.body }}
+    </div>
+  </article>
+{% endblock %}
+```
+
+```twig templates/news/index.twig
+{% extends '_layouts/base' %}
+
+{% block content %}
+  <h1>{{ "Latest News"|t }}</h1>
+
+  {% paginate craft.entries()
+    .section('news')
+    .orderBy('postDate DESC')
+    .limit(10) as pageInfo, entries %}
+
+  {% for entry in entries %}
+    <article>
+      <h2><a href="{{ entry.url }}">{{ entry.title }}</a></h2>
+      <p>{{ entry.postDate|date('F j, Y') }}</p>
+    </article>
+  {% else %}
+    <p>No entries found.</p>
+  {% endfor %}
+
+  {# Pagination links #}
+  {% if pageInfo.totalPages > 1 %}
+    <nav>
+      {% if pageInfo.prevUrl %}<a href="{{ pageInfo.prevUrl }}">Prev</a>{% endif %}
+      {% if pageInfo.nextUrl %}<a href="{{ pageInfo.nextUrl }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% endblock %}
+```
+
+</CodeGroup>
+
+## Extending layouts
+
+Craft templates support Twig's `{% extends %}` and `{% block %}` tags for layout inheritance. A base layout defines named blocks that child templates fill in.
+
+<CodeGroup>
+
+```twig templates/_layouts/base.twig
+<!DOCTYPE html>
+<html lang="{{ currentSite.language }}">
+<head>
+  <meta charset="UTF-8">
+  <title>{% block title %}{{ siteName }}{% endblock %}</title>
+  {{ head() }}
+</head>
+<body>
+  {{ beginBody() }}
+
+  {% include '_includes/nav' %}
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  {% include '_includes/footer' %}
+
+  {{ endBody() }}
+</body>
+</html>
+```
+
+```twig templates/about.twig
+{% extends '_layouts/base' %}
+
+{% block title %}About — {{ siteName }}{% endblock %}
+
+{% block content %}
+  <h1>About us</h1>
+  <p>Welcome to {{ siteName }}.</p>
+{% endblock %}
+```
+
+</CodeGroup>
+
+<Tip>
+  Use `{% include %}` to pull in reusable partial templates like navigation, headers, or footers. Pass variables with the `with` keyword: `{% include '_includes/card' with { entry: entry } %}`.
+</Tip>

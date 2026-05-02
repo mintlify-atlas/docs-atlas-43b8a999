@@ -1,0 +1,220 @@
+---
+title: "Query elements in Twig with craft.entries"
+description: "Use Craft's element query API in Twig to fetch entries, assets, users, and more with chainable criteria methods and eager loading."
+---
+
+Craft exposes a fluent query API through the `craft` global variable. Each element type has a corresponding method—`craft.entries()`, `craft.assets()`, `craft.users()`, and more—that returns a query object. You chain criteria methods onto the query and then execute it with `.all()`, `.one()`, or `.count()`.
+
+## Querying entries
+
+`craft.entries()` returns an `EntryQuery`. Call criteria methods to filter results, then execute the query.
+
+```twig
+{# Fetch all entries in the "news" section, newest first #}
+{% set entries = craft.entries()
+  .section('news')
+  .orderBy('postDate DESC')
+  .limit(10)
+  .all() %}
+
+{% for entry in entries %}
+  <article>
+    <h2><a href="{{ entry.url }}">{{ entry.title }}</a></h2>
+    <p>{{ entry.postDate|date('F j, Y') }}</p>
+  </article>
+{% else %}
+  <p>No entries found.</p>
+{% endfor %}
+```
+
+### Common `craft.entries()` criteria
+
+| Method | Description |
+|--------|-------------|
+| `.section('handle')` | Filter by section handle |
+| `.type('handle')` | Filter by entry type handle |
+| `.limit(n)` | Maximum number of results |
+| `.offset(n)` | Skip the first `n` results |
+| `.orderBy('fieldName ASC')` | Sort results |
+| `.status('live')` | Filter by status (`live`, `pending`, `expired`, `disabled`) |
+| `.before(date)` | Entries posted before a date |
+| `.after(date)` | Entries posted after a date |
+| `.authorId(n)` | Filter by author ID |
+| `.relatedTo(element)` | Filter by relationship |
+
+## Fetching a single entry
+
+Use `.one()` to fetch a single result instead of an array. It returns the element or `null` if nothing matches.
+
+```twig
+{% set featuredPost = craft.entries()
+  .section('blog')
+  .orderBy('postDate DESC')
+  .one() %}
+
+{% if featuredPost %}
+  <h2>{{ featuredPost.title }}</h2>
+{% endif %}
+```
+
+## `.all()` vs `.one()` vs `.count()`
+
+<Tabs>
+  <Tab title=".all()">
+    Returns an array of all matched elements. Use this when you need to loop over results.
+
+    ```twig
+    {% set entries = craft.entries().section('news').all() %}
+    {% for entry in entries %}
+      <p>{{ entry.title }}</p>
+    {% endfor %}
+    ```
+  </Tab>
+  <Tab title=".one()">
+    Returns the first matched element, or `null` if none match. Use this for single-result lookups.
+
+    ```twig
+    {% set entry = craft.entries().section('about').one() %}
+    {% if entry %}
+      <h1>{{ entry.title }}</h1>
+    {% endif %}
+    ```
+  </Tab>
+  <Tab title=".count()">
+    Returns an integer count of matching elements without fetching them. Useful for conditionals and totals.
+
+    ```twig
+    {% set total = craft.entries().section('news').count() %}
+    <p>{{ total }} articles published.</p>
+    ```
+  </Tab>
+</Tabs>
+
+## Querying assets
+
+`craft.assets()` returns an `AssetQuery`. Filter by volume or folder to narrow results.
+
+```twig
+{% set images = craft.assets()
+  .volume('photos')
+  .kind('image')
+  .orderBy('dateCreated DESC')
+  .limit(12)
+  .all() %}
+
+<div class="gallery">
+  {% for image in images %}
+    <img
+      src="{{ image.url }}"
+      alt="{{ image.alt ?? image.title }}"
+      width="{{ image.width }}"
+      height="{{ image.height }}"
+    >
+  {% endfor %}
+</div>
+```
+
+## Querying users
+
+`craft.users()` returns a `UserQuery`. You can filter by group, email, or any custom field.
+
+```twig
+{% set authors = craft.users()
+  .group('authors')
+  .orderBy('lastName ASC')
+  .all() %}
+
+<ul>
+  {% for author in authors %}
+    <li>{{ author.fullName }} — {{ author.email }}</li>
+  {% endfor %}
+</ul>
+```
+
+## Filtering by custom field values
+
+Pass custom field handles as criteria to filter by field values. Fields are queried by their handle directly on the query object.
+
+```twig
+{# Entries where the "featured" lightswitch field is enabled #}
+{% set featured = craft.entries()
+  .section('blog')
+  .featured(true)
+  .limit(3)
+  .all() %}
+
+{# Entries in a specific category (using a categories field) #}
+{% set category = craft.categories().slug('announcements').one() %}
+
+{% if category %}
+  {% set posts = craft.entries()
+    .section('blog')
+    .relatedTo(category)
+    .all() %}
+{% endif %}
+```
+
+## Eager loading related elements
+
+By default, related elements (entries in a Matrix field, assets in an Assets field, etc.) are loaded with a separate database query each time you access them. Eager loading pre-fetches related elements in a single query, which significantly reduces database load when iterating over many elements.
+
+Use `.with()` to specify which relational fields to eager-load:
+
+```twig
+{# Eager-load the "featuredImage" Assets field and "author" on each entry #}
+{% set entries = craft.entries()
+  .section('blog')
+  .with(['featuredImage', 'author'])
+  .all() %}
+
+{% for entry in entries %}
+  {# featuredImage is already loaded — no extra query #}
+  {% set image = entry.featuredImage.one() %}
+  {% if image %}
+    <img src="{{ image.url }}" alt="{{ image.title }}">
+  {% endif %}
+
+  <h2>{{ entry.title }}</h2>
+{% endfor %}
+```
+
+<Tip>
+  Always eager-load relational fields when you're looping over a list of elements that each access related data. Without `.with()`, each iteration fires its own database query.
+</Tip>
+
+You can eager-load nested relations by using dot notation or an array with options:
+
+```twig
+{% set entries = craft.entries()
+  .section('portfolio')
+  .with([
+    'projectImages',
+    ['relatedServices', { orderBy: 'title ASC' }],
+  ])
+  .all() %}
+```
+
+## Using `craft.users()`, `craft.assets()`, and `craft.entries()` together
+
+When building a complex page, compose multiple queries:
+
+```twig
+{% set latestPosts = craft.entries()
+  .section('blog')
+  .limit(5)
+  .orderBy('postDate DESC')
+  .all() %}
+
+{% set heroImage = craft.assets()
+  .volume('heroImages')
+  .one() %}
+
+{% set teamMembers = craft.users()
+  .group('team')
+  .orderBy('firstName ASC')
+  .all() %}
+```
+
+<Note>
+  Element queries are lazy by default — they don't hit the database until you call `.all()`, `.one()`, `.count()`, or iterate over the query directly. You can pass criteria as an array to the initial call instead of chaining: `craft.entries({ section: 'news', limit: 5 })`.
+</Note>

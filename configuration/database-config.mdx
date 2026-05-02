@@ -1,0 +1,258 @@
+---
+title: "Database configuration for Craft CMS"
+description: "Configure your MySQL or PostgreSQL database connection in Craft CMS using config/db.php or environment variables for driver, host, and credentials."
+---
+
+Craft reads its database connection settings from `config/db.php`. The file returns a `craft\config\DbConfig` object configured for either MySQL or PostgreSQL. Credentials should be kept out of this file and loaded from environment variables instead.
+
+<Warning>
+Never commit database credentials to version control. Use a `.env` file or your hosting platform's environment variable management to supply passwords and connection strings.
+</Warning>
+
+## Config file structure
+
+```php config/db.php
+<?php
+
+use craft\config\DbConfig;
+use craft\helpers\App;
+
+return DbConfig::create()
+    ->driver(App::env('CRAFT_DB_DRIVER') ?? 'mysql')
+    ->server(App::env('CRAFT_DB_SERVER') ?? '127.0.0.1')
+    ->port((int)(App::env('CRAFT_DB_PORT') ?? 3306))
+    ->database(App::env('CRAFT_DB_DATABASE'))
+    ->user(App::env('CRAFT_DB_USER'))
+    ->password(App::env('CRAFT_DB_PASSWORD'))
+    ->tablePrefix(App::env('CRAFT_DB_TABLE_PREFIX'));
+```
+
+Alternatively, you can supply a single DSN string instead of individual settings:
+
+```php config/db.php
+<?php
+
+use craft\config\DbConfig;
+use craft\helpers\App;
+
+return DbConfig::create()
+    ->dsn(App::env('CRAFT_DB_DSN'))
+    ->user(App::env('CRAFT_DB_USER'))
+    ->password(App::env('CRAFT_DB_PASSWORD'));
+```
+
+## Supported drivers
+
+Craft supports two database drivers:
+
+| Driver | Value |
+|--------|-------|
+| MySQL / MariaDB | `mysql` |
+| PostgreSQL | `pgsql` |
+
+## Key settings
+
+<ParamField path="driver" type="string|null" default="null">
+  The database driver to use. Must be `'mysql'` or `'pgsql'`. Inferred automatically when `dsn` is provided.
+
+  ```php
+  ->driver('mysql')
+  ```
+
+  Environment override: `CRAFT_DB_DRIVER=mysql`
+</ParamField>
+
+<ParamField path="server" type="string|null" default="null">
+  The database server hostname or IP address. Typically `'localhost'` or `'127.0.0.1'`.
+
+  ```php
+  ->server('127.0.0.1')
+  ```
+
+  Environment override: `CRAFT_DB_SERVER=127.0.0.1`
+</ParamField>
+
+<ParamField path="port" type="int|null" default="null">
+  The database server port. Defaults to `3306` for MySQL and `5432` for PostgreSQL when not explicitly set.
+
+  ```php
+  ->port(3306)
+  ```
+
+  Environment override: `CRAFT_DB_PORT=3306`
+</ParamField>
+
+<ParamField path="database" type="string|null" default="null">
+  The name of the database to connect to.
+
+  ```php
+  ->database('my_craft_site')
+  ```
+
+  Environment override: `CRAFT_DB_DATABASE=my_craft_site`
+</ParamField>
+
+<ParamField path="user" type="string" default='"root"'>
+  The database username to connect with.
+
+  ```php
+  ->user('db_user')
+  ```
+
+  Environment override: `CRAFT_DB_USER=db_user`
+</ParamField>
+
+<ParamField path="password" type="string" default='""'>
+  The database password to connect with. Always load this from an environment variable.
+
+  ```php
+  ->password(App::env('CRAFT_DB_PASSWORD'))
+  ```
+
+  Environment override: `CRAFT_DB_PASSWORD=secret`
+</ParamField>
+
+<ParamField path="tablePrefix" type="string|null" default="null">
+  A prefix added to all Craft database table names. Use this when multiple Craft installs share a single database to avoid table name conflicts. Must be 5 characters or fewer and all lowercase; a trailing underscore is added automatically.
+
+  ```php
+  ->tablePrefix('craft')
+  ```
+
+  Environment override: `CRAFT_DB_TABLE_PREFIX=craft`
+</ParamField>
+
+<ParamField path="dsn" type="string|null" default="null">
+  A full PDO Data Source Name string. When provided, Craft parses the `driver`, `server`, `port`, and `database` values from it automatically. DSN strings must start with the driver prefix.
+
+  - MySQL format: `mysql:host=127.0.0.1;port=3306;dbname=my_db`
+  - PostgreSQL format: `pgsql:host=127.0.0.1;port=5432;dbname=my_db`
+
+  ```php
+  ->dsn('mysql:host=127.0.0.1;port=3306;dbname=my_db')
+  ```
+
+  Environment override: `CRAFT_DB_DSN=mysql:host=127.0.0.1;port=3306;dbname=my_db`
+</ParamField>
+
+<ParamField path="schema" type="string|null" default='"public"'>
+  The PostgreSQL schema to use. Has no effect on MySQL databases.
+
+  ```php
+  ->schema('public')
+  ```
+
+  Environment override: `CRAFT_DB_SCHEMA=public`
+</ParamField>
+
+## MySQL vs PostgreSQL examples
+
+<Tabs>
+  <Tab title="MySQL">
+    ```dotenv .env
+    CRAFT_DB_DRIVER=mysql
+    CRAFT_DB_SERVER=127.0.0.1
+    CRAFT_DB_PORT=3306
+    CRAFT_DB_DATABASE=my_craft_db
+    CRAFT_DB_USER=db_user
+    CRAFT_DB_PASSWORD=db_password
+    CRAFT_DB_TABLE_PREFIX=
+    ```
+
+    ```php config/db.php
+    <?php
+
+    use craft\config\DbConfig;
+    use craft\helpers\App;
+
+    return DbConfig::create()
+        ->driver('mysql')
+        ->server(App::env('CRAFT_DB_SERVER') ?? '127.0.0.1')
+        ->port(3306)
+        ->database(App::env('CRAFT_DB_DATABASE'))
+        ->user(App::env('CRAFT_DB_USER'))
+        ->password(App::env('CRAFT_DB_PASSWORD'));
+    ```
+
+    <Tip>
+    For MySQL 8.0+, Craft defaults to the `utf8mb4_0900_ai_ci` collation. For older MySQL versions and MariaDB, it uses `utf8mb4_unicode_ci`. You can override the charset and collation with `->charset()` and `->collation()`.
+    </Tip>
+  </Tab>
+  <Tab title="PostgreSQL">
+    ```dotenv .env
+    CRAFT_DB_DRIVER=pgsql
+    CRAFT_DB_SERVER=127.0.0.1
+    CRAFT_DB_PORT=5432
+    CRAFT_DB_DATABASE=my_craft_db
+    CRAFT_DB_USER=db_user
+    CRAFT_DB_PASSWORD=db_password
+    CRAFT_DB_SCHEMA=public
+    CRAFT_DB_TABLE_PREFIX=
+    ```
+
+    ```php config/db.php
+    <?php
+
+    use craft\config\DbConfig;
+    use craft\helpers\App;
+
+    return DbConfig::create()
+        ->driver('pgsql')
+        ->server(App::env('CRAFT_DB_SERVER') ?? '127.0.0.1')
+        ->port(5432)
+        ->database(App::env('CRAFT_DB_DATABASE'))
+        ->user(App::env('CRAFT_DB_USER'))
+        ->password(App::env('CRAFT_DB_PASSWORD'))
+        ->schema('public');
+    ```
+
+    <Note>
+    By default, Craft respects PostgreSQL's `search_path` to determine which schema to use. If you need to force a specific schema regardless of that setting, also call `->setSchemaOnConnect(true)`. Be aware this adds an extra `SET search_path` query to every database connection.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Using a DSN connection string
+
+If your hosting environment provides a single connection URL, use `dsn` instead of individual properties:
+
+<Tabs>
+  <Tab title="MySQL">
+    ```dotenv .env
+    CRAFT_DB_DSN=mysql:host=127.0.0.1;port=3306;dbname=my_craft_db
+    CRAFT_DB_USER=db_user
+    CRAFT_DB_PASSWORD=db_password
+    ```
+
+    ```php config/db.php
+    <?php
+
+    use craft\config\DbConfig;
+    use craft\helpers\App;
+
+    return DbConfig::create()
+        ->dsn(App::env('CRAFT_DB_DSN'))
+        ->user(App::env('CRAFT_DB_USER'))
+        ->password(App::env('CRAFT_DB_PASSWORD'));
+    ```
+  </Tab>
+  <Tab title="PostgreSQL">
+    ```dotenv .env
+    CRAFT_DB_DSN=pgsql:host=127.0.0.1;port=5432;dbname=my_craft_db
+    CRAFT_DB_USER=db_user
+    CRAFT_DB_PASSWORD=db_password
+    ```
+
+    ```php config/db.php
+    <?php
+
+    use craft\config\DbConfig;
+    use craft\helpers\App;
+
+    return DbConfig::create()
+        ->dsn(App::env('CRAFT_DB_DSN'))
+        ->user(App::env('CRAFT_DB_USER'))
+        ->password(App::env('CRAFT_DB_PASSWORD'));
+    ```
+  </Tab>
+</Tabs>

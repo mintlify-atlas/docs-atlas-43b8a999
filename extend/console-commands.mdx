@@ -1,0 +1,243 @@
+---
+title: "Craft CMS console commands reference"
+description: "Run Craft CMS maintenance tasks from the terminal using php craft—covering setup, migrate, resave, cache, backup, and custom plugin commands."
+---
+
+Craft ships with a `craft` executable at the root of every project. You run it with `php craft <command>` from your project directory to perform maintenance tasks, manage migrations, resave elements, and more—without opening a browser.
+
+## Built-in commands
+
+### Setup and installation
+
+| Command | Description |
+|---|---|
+| `php craft setup` | Interactive wizard that configures your `.env` database credentials and calls the installer |
+| `php craft setup/db-creds` | Prompts for database credentials and writes them to `.env` |
+| `php craft install` | Installs Craft non-interactively; accepts `--email`, `--username`, `--password`, `--siteName`, `--siteUrl`, and `--language` options |
+
+### Migrations
+
+| Command | Description |
+|---|---|
+| `php craft migrate/up` | Applies all pending Craft and plugin migrations |
+| `php craft migrate/create <name>` | Generates a new migration file; use `--plugin=<handle>` to scope it to a plugin |
+| `php craft migrate/down` | Reverts the most recent migration |
+
+### Resaving elements
+
+| Command | Description |
+|---|---|
+| `php craft resave/entries` | Resaves all entries |
+| `php craft resave/assets` | Resaves all assets |
+| `php craft resave/categories` | Resaves all categories |
+| `php craft resave/tags` | Resaves all tags |
+| `php craft resave/users` | Resaves all users |
+| `php craft resave/addresses` | Resaves all addresses |
+
+Pass `--queue` to dispatch resave jobs to the queue instead of running them inline.
+
+### Elements
+
+| Command | Description |
+|---|---|
+| `php craft elements/delete <id>` | Deletes an element by ID; add `--hard` for a hard delete |
+
+### Caches
+
+| Command | Description |
+|---|---|
+| `php craft clear-caches/all` | Clears all caches |
+| `php craft clear-caches` | Lists available caches that can be cleared individually |
+| `php craft invalidate-tags/all` | Invalidates all template cache tags |
+
+### Database
+
+| Command | Description |
+|---|---|
+| `php craft db/backup` | Creates a database backup; use `--zip` to compress it and `--path` to specify an output location |
+| `php craft db/restore <path>` | Restores a database from a backup file; add `--drop-all-tables` to clear existing tables first |
+
+<Note>
+  The older `php craft backup/db` and `php craft restore/db` commands are deprecated since Craft 3.6.0. Use `php craft db/backup` and `php craft db/restore` instead.
+</Note>
+
+### GraphQL
+
+| Command | Description |
+|---|---|
+| `php craft graphql/dump-schema` | Dumps the public GraphQL schema to a `.graphql` file |
+| `php craft graphql/print-schema` | Prints the GraphQL schema to stdout |
+| `php craft graphql/create-token` | Creates a new GraphQL token |
+
+Pass `--schema=<uuid>` or `--token=<token>` to target a specific schema, or `--full-schema` to include all schema types.
+
+### Project config
+
+| Command | Description |
+|---|---|
+| `php craft project-config/apply` | Applies pending project config changes from YAML files |
+| `php craft project-config/diff` | Outputs a diff of pending project config changes |
+| `php craft project-config/rebuild` | Rebuilds the project config from the database |
+| `php craft project-config/write` | Writes the current project config to the YAML files |
+
+### Updates
+
+| Command | Description |
+|---|---|
+| `php craft update/composer-install` | Runs `composer install` without modifying `composer.lock` |
+| `php craft update` | Updates Craft and installed plugins |
+
+### Garbage collection
+
+| Command | Description |
+|---|---|
+| `php craft gc` | Runs garbage collection to hard-delete soft-deleted rows |
+
+Pass `--delete-all-trashed` to hard-delete all trashed items immediately, regardless of the `softDeleteDuration` config setting.
+
+### Maintenance mode
+
+| Command | Description |
+|---|---|
+| `php craft off` | Takes the system offline by setting `system.live` to `false` in project config; accepts `--retry=<seconds>` to set a `Retry-After` header |
+| `php craft on` | Brings the system back online |
+
+<Note>
+  These commands are blocked when `isSystemLive` is set to a boolean in `config/general.php`, because the config file takes precedence over the project config value.
+</Note>
+
+## Adding console commands in a plugin
+
+Plugins automatically get a console controller namespace when a request is detected as a console request. Craft sets `controllerNamespace` to `your\plugin\namespace\console\controllers`, so any controller class placed there is available as `php craft <plugin-handle>/<action>`.
+
+<Steps>
+  <Step title="Create the controller class">
+    Place the file at `src/console/controllers/GreetController.php` inside your plugin's source directory. Extend `craft\console\Controller` and prefix each action method with `action`.
+
+    ```php src/console/controllers/GreetController.php
+    <?php
+
+    namespace mynamespace\myplugin\console\controllers;
+
+    use craft\console\Controller;
+    use yii\console\ExitCode;
+
+    /**
+     * Greeting commands.
+     */
+    class GreetController extends Controller
+    {
+        /**
+         * @var string The name to greet.
+         */
+        public string $name = 'World';
+
+        /**
+         * @inheritdoc
+         */
+        public function options($actionID): array
+        {
+            $options = parent::options($actionID);
+            $options[] = 'name';
+            return $options;
+        }
+
+        /**
+         * Outputs a greeting.
+         */
+        public function actionIndex(): int
+        {
+            $this->stdout("Hello, {$this->name}!" . PHP_EOL);
+            return ExitCode::OK;
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Run the command">
+    Once the controller is in place and the plugin is installed, run:
+
+    ```bash
+    php craft my-plugin/greet
+    php craft my-plugin/greet --name=Craft
+    ```
+  </Step>
+</Steps>
+
+## Extending a built-in controller
+
+Use `Controller::EVENT_DEFINE_ACTIONS` to add extra actions to any existing Craft controller without subclassing it. This is useful for adding `resave` support for a custom element type.
+
+```php src/Plugin.php
+<?php
+
+namespace mynamespace\myplugin;
+
+use Craft;
+use craft\base\Plugin as BasePlugin;
+use craft\console\Controller;
+use craft\console\controllers\ResaveController;
+use craft\events\DefineConsoleActionsEvent;
+use mynamespace\myplugin\elements\Product;
+use yii\base\Event;
+
+class Plugin extends BasePlugin
+{
+    public function init(): void
+    {
+        parent::init();
+
+        Event::on(
+            ResaveController::class,
+            Controller::EVENT_DEFINE_ACTIONS,
+            function(DefineConsoleActionsEvent $event) {
+                $event->actions['products'] = [
+                    'options' => ['type'],
+                    'helpSummary' => 'Re-saves products.',
+                    'action' => function(array $params): int {
+                        /** @var ResaveController $controller */
+                        $controller = Craft::$app->controller;
+                        $criteria = [];
+                        if ($controller->type) {
+                            $criteria['type'] = explode(',', $controller->type);
+                        }
+                        return $controller->resaveElements(Product::class, $criteria);
+                    },
+                ];
+            }
+        );
+    }
+}
+```
+
+After this, `php craft resave/products` becomes available with the same options as the other resave commands.
+
+## Command examples
+
+<CodeGroup>
+
+```bash Clear all caches
+php craft clear-caches/all
+```
+
+```bash Backup the database
+php craft db/backup --zip
+```
+
+```bash Apply project config changes
+php craft project-config/apply
+```
+
+```bash Run pending migrations for a plugin
+php craft migrate/up --plugin=my-plugin
+```
+
+```bash Resave entries via the queue
+php craft resave/entries --queue
+```
+
+```bash Run garbage collection
+php craft gc --delete-all-trashed
+```
+
+</CodeGroup>

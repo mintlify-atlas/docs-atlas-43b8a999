@@ -1,0 +1,159 @@
+---
+title: "Custom fields and field layouts in Craft CMS"
+description: "Craft CMS lets you define custom fields of any type—text, assets, relations, Matrix—and assign them to elements via flexible field layouts."
+---
+
+Custom fields are how you extend the built-in attributes of any element type. You define a field once—giving it a name, handle, type, and translation settings—then add it to one or more **field layouts** to attach it to entries, assets, users, or any other element. Fields store their values per-element, per-site, and are accessible in templates via the element's field handle.
+
+## Built-in field types
+
+Craft ships with a comprehensive set of field types covering plain content, options, relations, and structured data.
+
+<AccordionGroup>
+  <Accordion title="Text and numeric">
+    | Field type | Class | Description |
+    |-----------|-------|-------------|
+    | Plain Text | `craft\fields\PlainText` | Single-line or multi-line text with optional character limit |
+    | Number | `craft\fields\Number` | Integer or decimal number with optional min/max |
+    | Email | `craft\fields\Email` | Validated email address |
+    | URL | `craft\fields\Url` | Validated URL |
+    | Money | `craft\fields\Money` | Monetary amount with currency selection |
+    | JSON | `craft\fields\Json` | Raw JSON blob |
+  </Accordion>
+  <Accordion title="Date and time">
+    | Field type | Class | Description |
+    |-----------|-------|-------------|
+    | Date/Time | `craft\fields\Date` | Date picker, time picker, or both |
+    | Time | `craft\fields\Time` | Time-only picker |
+  </Accordion>
+  <Accordion title="Options and toggles">
+    | Field type | Class | Description |
+    |-----------|-------|-------------|
+    | Dropdown | `craft\fields\Dropdown` | Single-select from a predefined list |
+    | Radio Buttons | `craft\fields\RadioButtons` | Single-select displayed as radio inputs |
+    | Checkboxes | `craft\fields\Checkboxes` | Multi-select displayed as checkboxes |
+    | Multi-select | `craft\fields\MultiSelect` | Multi-select `<select>` element |
+    | Button Group | `craft\fields\ButtonGroup` | Single-select displayed as segmented buttons |
+    | Lightswitch | `craft\fields\Lightswitch` | Boolean toggle |
+    | Range | `craft\fields\Range` | Numeric slider within a min/max range |
+  </Accordion>
+  <Accordion title="Media and color">
+    | Field type | Class | Description |
+    |-----------|-------|-------------|
+    | Assets | `craft\fields\Assets` | Relates one or more Asset elements |
+    | Color | `craft\fields\Color` | Color picker that stores a hex value |
+    | Icon | `craft\fields\Icon` | Icon picker (system icon library) |
+    | Link | `craft\fields\Link` | Structured link (URL, entry, asset, etc.) |
+  </Accordion>
+  <Accordion title="Relational">
+    | Field type | Class | Description |
+    |-----------|-------|-------------|
+    | Entries | `craft\fields\Entries` | Relates one or more Entry elements |
+    | Categories | `craft\fields\Categories` | Relates one or more Category elements |
+    | Tags | `craft\fields\Tags` | Relates one or more Tag elements |
+    | Users | `craft\fields\Users` | Relates one or more User elements |
+    | Addresses | `craft\fields\Addresses` | Nested Address elements owned by this element |
+  </Accordion>
+  <Accordion title="Structured content">
+    | Field type | Class | Description |
+    |-----------|-------|-------------|
+    | Matrix | `craft\fields\Matrix` | Repeatable blocks of content, each with its own entry type and field layout |
+    | Content Block | `craft\fields\ContentBlock` | A reusable, shareable group of fields |
+    | Table | `craft\fields\Table` | Tabular data with user-defined columns |
+  </Accordion>
+  <Accordion title="Location">
+    | Field type | Class | Description |
+    |-----------|-------|-------------|
+    | Country | `craft\fields\Country` | ISO country picker |
+  </Accordion>
+</AccordionGroup>
+
+## Field handles
+
+When you create a field, you assign it a **handle**—a camelCase identifier used to access the field's value on an element. Handles must be unique within their context (globally for most element types).
+
+```twig
+{# Accessing a Plain Text field with handle "summary" on an entry #}
+{{ entry.summary }}
+
+{# Accessing a Date field with handle "eventDate" #}
+{{ entry.eventDate|date('F j, Y') }}
+
+{# Accessing an Assets field with handle "heroImage" #}
+{% set image = entry.heroImage.one() %}
+{% if image %}
+  <img src="{{ image.url }}" alt="{{ image.alt }}">
+{% endif %}
+```
+
+In PHP, field values are accessed the same way on any element object:
+
+```php
+// Plain text
+$summary = $entry->summary;
+
+// Relational field — returns an ElementQuery
+$images = $entry->heroImage->all();
+
+// Lightswitch
+if ($entry->showInNavigation) {
+    // ...
+}
+```
+
+<Note>
+  Relational fields (Assets, Entries, Categories, Tags, Users) return an `ElementQuery`, not an array. Call `.one()` for a single element or `.all()` for a collection.
+</Note>
+
+## Field translation
+
+Each field has a **translation method** that controls how values are shared across sites:
+
+| Method | Behaviour |
+|--------|-----------|
+| `none` | Value is always copied to all sites |
+| `language` | Value is shared between sites with the same language |
+| `site` | Value is unique per site |
+| `custom` | Value sharing is determined by a custom translation key |
+
+Translation methods are defined by `FieldInterface::supportedTranslationMethods()`. Not all field types support every method—relational fields, for example, typically support `none` and `site` only.
+
+## Field layouts
+
+A **field layout** groups fields and native attributes into tabs and assigns them to an element type (or a specific entry type, asset volume, user, etc.). Field layouts are managed in the control panel under the element source's settings.
+
+Within a layout you can:
+
+- Organize fields into named tabs
+- Mark individual fields as required
+- Set field widths (25%, 50%, 75%, 100%)
+- Include native attributes (title, slug, post date) alongside custom fields
+
+In PHP, retrieve an element's field layout and iterate its custom fields:
+
+```php
+$layout = $entry->getFieldLayout();
+
+foreach ($layout->getCustomFields() as $field) {
+    $handle = $field->handle;
+    $value  = $entry->getFieldValue($handle);
+}
+```
+
+## Registering custom field types
+
+Plugins can introduce new field types by extending `craft\base\Field` and registering them via the `Fields::EVENT_REGISTER_FIELD_TYPES` event.
+
+```php
+use craft\events\RegisterComponentTypesEvent;
+use craft\services\Fields;
+use yii\base\Event;
+
+Event::on(
+    Fields::class,
+    Fields::EVENT_REGISTER_FIELD_TYPES,
+    function(RegisterComponentTypesEvent $event) {
+        $event->types[] = MyFieldType::class;
+    }
+);
+```

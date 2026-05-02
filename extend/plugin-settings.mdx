@@ -1,0 +1,179 @@
+---
+title: "Adding settings to your Craft CMS plugin"
+description: "Define configurable settings for your Craft plugin using a Settings model and expose them in the control panel with a custom settings template."
+---
+
+Craft provides a first-class settings system for plugins: you define a `craft\base\Model` subclass that holds your configuration values, tell your plugin class how to create it, and optionally render an HTML form so admins can edit the settings in the control panel. Settings are persisted to the database and can also be overridden with a PHP config file.
+
+## Create a Settings model
+
+Create a `Settings` class in `src/models/Settings.php`. Extend `craft\base\Model` and declare each setting as a public property with a default value.
+
+```php src/models/Settings.php
+<?php
+
+namespace mynamespace\myplugin\models;
+
+use craft\base\Model;
+
+class Settings extends Model
+{
+    public string $apiKey = '';
+    public bool $enableFeature = false;
+    public int $itemsPerPage = 10;
+
+    public function defineRules(): array
+    {
+        return [
+            [['apiKey'], 'required'],
+            [['itemsPerPage'], 'integer', 'min' => 1],
+        ];
+    }
+}
+```
+
+Yii validation rules defined in `defineRules()` are enforced before settings are saved. If validation fails, the save is aborted.
+
+## Wire up the Settings model in your Plugin class
+
+Override `createSettingsModel()` to return a new instance of your Settings class. Also set `$hasCpSettings = true` so Craft shows a gear icon on the Plugins screen.
+
+```php src/Plugin.php
+<?php
+
+namespace mynamespace\myplugin;
+
+use craft\base\Model;
+use craft\base\Plugin as BasePlugin;
+use mynamespace\myplugin\models\Settings;
+
+class Plugin extends BasePlugin
+{
+    public bool $hasCpSettings = true;
+
+    // ...
+
+    protected function createSettingsModel(): ?Model
+    {
+        return new Settings();
+    }
+
+    protected function settingsHtml(): ?string
+    {
+        return \Craft::$app->getView()->renderTemplate(
+            'my-plugin/_settings',
+            ['settings' => $this->getSettings()]
+        );
+    }
+}
+```
+
+`getSettings()` (defined on `craft\base\Plugin`) calls `createSettingsModel()` on first access, populates the model with stored values, and caches the result. Call `Plugin::getInstance()->getSettings()` from anywhere in your plugin to retrieve the current settings.
+
+## Create the settings template
+
+Craft looks for templates under your plugin's `src/templates/` directory using the plugin handle as the root namespace. Create `src/templates/_settings.twig`:
+
+```twig src/templates/_settings.twig
+{% import '_includes/forms.twig' as forms %}
+
+{{ forms.textField({
+    label: 'API Key' | t('my-plugin'),
+    id: 'apiKey',
+    name: 'apiKey',
+    value: settings.apiKey,
+    errors: settings.getErrors('apiKey'),
+    required: true,
+}) }}
+
+{{ forms.lightswitchField({
+    label: 'Enable feature' | t('my-plugin'),
+    id: 'enableFeature',
+    name: 'enableFeature',
+    on: settings.enableFeature,
+}) }}
+
+{{ forms.textField({
+    label: 'Items per page' | t('my-plugin'),
+    id: 'itemsPerPage',
+    name: 'itemsPerPage',
+    value: settings.itemsPerPage,
+    errors: settings.getErrors('itemsPerPage'),
+    inputAttributes: { type: 'number', min: 1 },
+}) }}
+```
+
+Craft's `_includes/forms.twig` macros generate accessible, consistently styled form fields that match the control panel UI.
+
+## Reading settings at runtime
+
+Access settings anywhere in your plugin through the singleton accessor:
+
+```php
+use mynamespace\myplugin\Plugin;
+
+$settings = Plugin::getInstance()->getSettings();
+
+// Read individual values
+$apiKey = $settings->apiKey;
+$enabled = $settings->enableFeature;
+```
+
+<Tip>
+  Call `Plugin::getInstance()->getSettings()` rather than accessing `$this->_settings` directly. The getter handles lazy initialisation and populates stored values automatically.
+</Tip>
+
+## Overriding settings with a config file
+
+Any setting can be overridden by creating `config/<plugin-handle>.php` in the Craft project. Values in this file take precedence over those stored in the database and cannot be changed through the control panel.
+
+```php config/my-plugin.php
+<?php
+
+return [
+    'apiKey' => getenv('MY_PLUGIN_API_KEY'),
+    'itemsPerPage' => 25,
+];
+```
+
+<Note>
+  Config file overrides are applied by `craft\services\Plugins` when it loads saved settings. The control panel settings form will show the overridden values as read-only when `$hasReadOnlyCpSettings` is `true`.
+</Note>
+
+## Settings save events
+
+`craft\base\Plugin` fires two events around the settings save lifecycle. Listen to them in your plugin's `init()` method:
+
+```php src/Plugin.php
+use craft\base\Plugin as BasePlugin;
+use craft\events\ModelEvent;
+use yii\base\Event;
+
+public function init(): void
+{
+    parent::init();
+
+    // Fires before settings are saved; set $event->isValid = false to cancel.
+    Event::on(
+        static::class,
+        self::EVENT_BEFORE_SAVE_SETTINGS,
+        function(ModelEvent $event) {
+            // Validate or transform settings before they are persisted.
+        }
+    );
+
+    // Fires after settings have been saved successfully.
+    Event::on(
+        static::class,
+        self::EVENT_AFTER_SAVE_SETTINGS,
+        function(Event $event) {
+            // Clear caches, notify external services, etc.
+        }
+    );
+}
+```
+
+| Event constant | Class | When it fires |
+|---|---|---|
+| `Plugin::EVENT_BEFORE_SAVE_SETTINGS` | `craft\events\ModelEvent` | Before settings are written to the database. Set `$isValid = false` to abort. |
+| `Plugin::EVENT_AFTER_SAVE_SETTINGS` | `yii\base\Event` | After settings have been saved successfully. |

@@ -1,0 +1,341 @@
+---
+title: "Built-in Craft CMS field types reference"
+description: "Complete reference for all built-in Craft CMS field types—from PlainText and Number to Matrix, Assets, and relational fields—with usage tips."
+---
+
+Craft ships with a comprehensive library of field types covering plain text, numbers, dates, options, media, relationships, and structured nested content. Every field type is a class in the `craft\fields` namespace that extends `craft\base\Field`. This page describes each built-in type, its key settings, and usage guidance.
+
+## Text and number fields
+
+<AccordionGroup>
+  <Accordion title="Plain Text — craft\fields\PlainText">
+    A single- or multi-line text input. The most commonly used field type for short strings, slugs, or prose content that does not require rich formatting.
+
+    **Key settings:**
+    - `uiMode` — `'normal'` or `'enlarged'` to increase the visual weight of the input
+    - `placeholder` — Placeholder text shown inside the input
+    - `code` — Display the input in a monospace font
+    - `multiline` — Allow line breaks; renders as a `<textarea>`
+    - `initialRows` — Starting height (in rows) when `multiline` is enabled
+    - `charLimit` — Maximum number of characters allowed
+    - `byteLimit` — Maximum number of bytes allowed (useful for multibyte strings)
+
+    **Template usage:**
+    ```twig
+    {{ entry.myPlainTextField }}
+    ```
+  </Accordion>
+
+  <Accordion title="Number — craft\fields\Number">
+    Stores a numeric value. Renders as an `<input type="number">` with optional min/max/step constraints.
+
+    **Key settings:**
+    - `min` / `max` — Numeric boundaries for validation
+    - `step` — Allowed increment between values
+    - `decimals` — Number of decimal places to store
+    - `prefix` / `suffix` — Text displayed before or after the input (e.g. `$`, `kg`)
+
+    **Template usage:**
+    ```twig
+    {{ entry.price | number }}
+    ```
+  </Accordion>
+
+  <Accordion title="Money — craft\fields\Money">
+    A currency-aware numeric field backed by the `moneyphp/money` library. Stores both the amount and currency code.
+
+    **Key settings:**
+    - `currency` — ISO 4217 currency code (e.g. `USD`, `EUR`)
+    - `min` / `max` — Monetary boundaries
+
+    **Template usage:**
+    ```twig
+    {{ entry.price.getAmount() }}
+    ```
+  </Accordion>
+
+  <Accordion title="Email — craft\fields\Email">
+    A text input validated as an email address. Renders as `<input type="email">`.
+  </Accordion>
+
+  <Accordion title="URL — craft\fields\Url">
+    A text input validated as a URL. Renders as `<input type="url">`.
+  </Accordion>
+
+  <Accordion title="JSON — craft\fields\Json">
+    A textarea that accepts raw JSON. The value is stored as a string and decoded to a PHP array or object on read.
+  </Accordion>
+</AccordionGroup>
+
+## Date and time fields
+
+<AccordionGroup>
+  <Accordion title="Date — craft\fields\Date">
+    A date and/or time picker. Stores a `DateTime` object.
+
+    **Key settings:**
+    - `showDate` / `showTime` — Toggle date and time picker components independently
+    - `minuteIncrement` — Step between selectable minutes (e.g. `15` for quarter-hour increments)
+    - `min` / `max` — Earliest and latest selectable dates
+
+    **Template usage:**
+    ```twig
+    {{ entry.eventDate | date('D, d M Y') }}
+    ```
+  </Accordion>
+
+  <Accordion title="Time — craft\fields\Time">
+    A standalone time-of-day picker (no date component). Stores a `DateTime` object where only the time portion is meaningful.
+
+    **Key settings:**
+    - `minuteIncrement` — Step between selectable minutes
+  </Accordion>
+</AccordionGroup>
+
+## Option fields
+
+<AccordionGroup>
+  <Accordion title="Dropdown — craft\fields\Dropdown">
+    A `<select>` input where the author picks one option. Options are defined in the field settings as label/value pairs.
+
+    **Template usage:**
+    ```twig
+    {{ entry.status.label }}   {# human label #}
+    {{ entry.status.value }}   {# stored value #}
+    ```
+  </Accordion>
+
+  <Accordion title="Radio Buttons — craft\fields\RadioButtons">
+    A set of `<input type="radio">` buttons. Semantically equivalent to Dropdown but renders all options inline. Ideal when the option count is small (fewer than five).
+  </Accordion>
+
+  <Accordion title="Checkboxes — craft\fields\Checkboxes">
+    A set of `<input type="checkbox">` inputs. Allows the author to select multiple options. The value is a `craft\fields\data\MultiOptionsFieldData` object.
+
+    **Template usage:**
+    ```twig
+    {% for option in entry.tags %}
+      {{ option.label }}
+    {% endfor %}
+    ```
+  </Accordion>
+
+  <Accordion title="Multi-select — craft\fields\MultiSelect">
+    A `<select multiple>` input. Functionally equivalent to Checkboxes but renders as a scrollable list box.
+  </Accordion>
+
+  <Accordion title="Lightswitch — craft\fields\Lightswitch">
+    A boolean toggle rendered as a sliding switch. Stores `true` or `false`.
+
+    **Key settings:**
+    - `default` — Default on/off state when a new element is created
+    - `onLabel` / `offLabel` — Accessible labels for the two states
+
+    **Template usage:**
+    ```twig
+    {% if entry.featured %}
+      {# show featured badge #}
+    {% endif %}
+    ```
+  </Accordion>
+
+  <Accordion title="Button Group — craft\fields\ButtonGroup">
+    A horizontally arranged group of toggle buttons. Behaves like Radio Buttons but with a button-group visual treatment. Useful for compact option sets such as alignment or size choices.
+  </Accordion>
+</AccordionGroup>
+
+## Visual and formatting fields
+
+<AccordionGroup>
+  <Accordion title="Color — craft\fields\Color">
+    A color picker that stores a hex color string (e.g. `#ff6600`).
+
+    **Template usage:**
+    ```twig
+    <div style="background: {{ entry.brandColor }}"></div>
+    ```
+  </Accordion>
+
+  <Accordion title="Range — craft\fields\Range">
+    Renders as `<input type="range">`. Stores a numeric value within a defined min/max.
+
+    **Key settings:**
+    - `min` / `max` / `step` — Range boundaries and increment
+  </Accordion>
+
+  <Accordion title="Icon — craft\fields\Icon">
+    An icon picker backed by the Craft icon library. Stores the icon name as a string.
+  </Accordion>
+
+  <Accordion title="Link — craft\fields\Link">
+    A multi-type link field that supports URLs, entries, assets, categories, and email addresses. Stores structured link data with both a URL and a human-readable label.
+
+    **Key settings:**
+    - `allowedLinkTypes` — Array of enabled link types
+  </Accordion>
+
+  <Accordion title="Country — craft\fields\Country">
+    A dropdown pre-populated with all countries using ISO 3166-1 alpha-2 codes. Stores the two-letter country code.
+  </Accordion>
+</AccordionGroup>
+
+## Relational fields
+
+Relational fields store relationships between elements. All relational fields extend `craft\fields\BaseRelationField` and return an `ElementQuery` that can be iterated in templates.
+
+<AccordionGroup>
+  <Accordion title="Assets — craft\fields\Assets">
+    Relates one or more `craft\elements\Asset` elements. The most common field for images, documents, and other media uploads.
+
+    **Key settings:**
+    - `allowedKinds` — Limit to specific file kinds (`image`, `pdf`, `document`, etc.)
+    - `maxRelations` / `minRelations` — Cardinality constraints
+    - `restrictLocation` — Restrict uploads to a specific volume or subfolder
+    - `viewMode` — `'list'` or `'large'` thumbnail display
+
+    **Template usage:**
+    ```twig
+    {% set image = entry.heroImage.one() %}
+    {% if image %}
+      <img src="{{ image.url }}" alt="{{ image.alt }}">
+    {% endif %}
+    ```
+  </Accordion>
+
+  <Accordion title="Entries — craft\fields\Entries">
+    Relates one or more `craft\elements\Entry` elements. Use this for cross-section relationships such as "related articles" or "featured products".
+
+    **Key settings:**
+    - `sources` — Limit selectable entries to specific sections or entry types
+    - `maxRelations` / `minRelations` — Cardinality constraints
+
+    **Template usage:**
+    ```twig
+    {% for related in entry.relatedEntries.all() %}
+      <a href="{{ related.url }}">{{ related.title }}</a>
+    {% endfor %}
+    ```
+  </Accordion>
+
+  <Accordion title="Categories — craft\fields\Categories">
+    Relates one or more `craft\elements\Category` elements from a category group. Supports hierarchical category selection.
+
+    **Key settings:**
+    - `source` — The category group to draw from
+    - `branchLimit` — Limit the depth of the selected branch
+  </Accordion>
+
+  <Accordion title="Tags — craft\fields\Tags">
+    Relates `craft\elements\Tag` elements with an auto-suggest input that creates new tags on the fly.
+
+    **Key settings:**
+    - `source` — The tag group to draw from
+  </Accordion>
+
+  <Accordion title="Users — craft\fields\Users">
+    Relates one or more `craft\elements\User` elements. Useful for author attribution or team member assignments.
+
+    **Key settings:**
+    - `sources` — Limit selectable users to specific user groups
+  </Accordion>
+
+  <Accordion title="Addresses — craft\fields\Addresses">
+    An embedded address manager that stores one or more `craft\elements\Address` elements as nested content directly on the owning element.
+  </Accordion>
+</AccordionGroup>
+
+## Structured and nested content fields
+
+<AccordionGroup>
+  <Accordion title="Matrix — craft\fields\Matrix">
+    The most powerful built-in field type. A Matrix field stores a collection of nested `craft\elements\Entry` objects (called **entries** in Craft 5, formerly "blocks"). Each entry conforms to an **entry type** that has its own field layout, letting authors build arbitrarily complex page structures from reusable components.
+
+    **Key settings:**
+    - `entryTypes` — The entry types (layouts) available inside this field
+    - `minEntries` / `maxEntries` — Cardinality constraints
+    - `viewMode` — `'list'` or `'cards'`
+    - `propagationMethod` — Whether nested entries propagate across sites
+
+    **Template example:**
+
+    ```twig
+    {% for block in entry.pageContent.all() %}
+      {% switch block.type %}
+
+        {% case 'text' %}
+          <div class="prose">
+            {{ block.body }}
+          </div>
+
+        {% case 'image' %}
+          {% set img = block.image.one() %}
+          {% if img %}
+            <figure>
+              <img src="{{ img.url({ width: 1200 }) }}" alt="{{ img.alt }}">
+              {% if block.caption %}
+                <figcaption>{{ block.caption }}</figcaption>
+              {% endif %}
+            </figure>
+          {% endif %}
+
+        {% case 'callout' %}
+          <aside class="callout callout--{{ block.style }}">
+            {{ block.text }}
+          </aside>
+
+      {% endswitch %}
+    {% endfor %}
+    ```
+
+    <Tip>
+    Each Matrix entry type has its own field layout, so you can mix rich text, images, embeds, and any other field type within a single Matrix field. This makes Matrix the go-to choice for flexible page builder and long-form article layouts.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="Table — craft\fields\Table">
+    A spreadsheet-style input where authors fill in rows of data. Column definitions (with types such as `singleline`, `multiline`, `number`, `date`, `checkbox`, `color`, and `select`) are configured in the field settings. Returns an array of row arrays.
+
+    **Key settings:**
+    - `columns` — Array of column definitions (handle, heading, type, width)
+    - `minRows` / `maxRows` — Cardinality constraints
+    - `addRowLabel` — Label for the "add row" button
+
+    **Template usage:**
+    ```twig
+    <table>
+      {% for row in entry.pricingTable %}
+        <tr>
+          <td>{{ row.tier }}</td>
+          <td>{{ row.price }}</td>
+          <td>{{ row.features }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+    ```
+  </Accordion>
+
+  <Accordion title="Content Block — craft\fields\ContentBlock">
+    Embeds a reusable `craft\elements\ContentBlock` element inline on the owning element. Content blocks have their own field layout and can be shared or unique per element. Use this for globally reusable content components.
+  </Accordion>
+</AccordionGroup>
+
+## Choosing a field type
+
+| Need | Recommended field |
+|---|---|
+| Short string or headline | Plain Text |
+| Multi-paragraph prose | Plain Text (multiline) |
+| Boolean flag | Lightswitch |
+| Single choice from a list | Dropdown or Radio Buttons |
+| Multiple choices from a list | Checkboxes or Multi-select |
+| Numeric value | Number or Money |
+| Date or datetime | Date |
+| Image or file | Assets |
+| Link to another entry | Entries |
+| Flexible page sections | Matrix |
+| Tabular data | Table |
+| Cross-site reusable block | Content Block |
+
+<Note>
+All relational field values (Assets, Entries, Categories, Tags, Users) are lazy-loaded `ElementQuery` objects. Call `.one()` to retrieve a single element or `.all()` to retrieve an array. Add constraints with `.limit()`, `.orderBy()`, or any other query method.
+</Note>

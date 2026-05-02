@@ -1,0 +1,100 @@
+---
+title: "Install Craft CMS with Composer"
+description: "Step-by-step guide to installing Craft CMS using Composer, configuring your database, and running the setup wizard for a new project."
+---
+
+Craft CMS is a self-hosted PHP application installed via Composer. This page walks you through creating a new project, configuring your database connection, and running the built-in setup wizard to get your site online.
+
+<Note>
+  If you prefer a managed local environment, tools like [DDEV](https://ddev.readthedocs.io/) handle PHP, the web server, and the database for you. Run `ddev config --project-type=craftcms && ddev craft install` inside a DDEV project to get started without manual configuration.
+</Note>
+
+<Steps>
+  <Step title="Install Composer">
+    Craft CMS requires [Composer](https://getcomposer.org/) 2.x. If Composer is not already installed on your system, follow the [official installation guide](https://getcomposer.org/download/).
+
+    Verify your installation:
+
+    ```bash
+    composer --version
+    ```
+  </Step>
+
+  <Step title="Create a new project">
+    Use `composer create-project` to scaffold a new Craft CMS project. Replace `my-project` with the folder name you want to use.
+
+    ```bash
+    composer create-project craftcms/craft my-project
+    ```
+
+    Composer downloads Craft and all of its dependencies into the `my-project` directory.
+  </Step>
+
+  <Step title="Configure your environment">
+    Craft reads database credentials and other sensitive settings from a `.env` file in the project root. Copy the example file and edit it for your environment:
+
+    ```bash
+    cp .env.example .env
+    ```
+
+    Open `.env` and set the following variables:
+
+    ```ini
+    CRAFT_APP_ID=craftcms
+    CRAFT_ENVIRONMENT=dev
+    CRAFT_SECURITY_KEY=your-random-security-key
+
+    CRAFT_DB_DRIVER="mysql"
+    CRAFT_DB_SERVER="127.0.0.1"
+    CRAFT_DB_PORT="3306"
+    CRAFT_DB_DATABASE="my_craft_db"
+    CRAFT_DB_USER="db_user"
+    CRAFT_DB_PASSWORD="db_password"
+    CRAFT_DB_TABLE_PREFIX=""
+    ```
+
+    For PostgreSQL, change `CRAFT_DB_DRIVER` to `pgsql`, set `CRAFT_DB_PORT` to `5432`, and add:
+
+    ```ini
+    CRAFT_DB_SCHEMA="public"
+    ```
+
+    You can also provide the full DSN directly:
+
+    ```ini
+    CRAFT_DB_DSN=mysql:host=127.0.0.1;port=3306;dbname=my_craft_db
+    ```
+
+    <Warning>
+      Never commit your `.env` file to version control. It contains your security key and database credentials.
+    </Warning>
+  </Step>
+
+  <Step title="Run the setup wizard">
+    Craft includes an interactive CLI wizard that creates the database schema and your first admin account.
+
+    <CodeGroup>
+
+    ```bash Terminal
+    php craft setup
+    ```
+
+    ```text Browser
+    Open http://localhost/index.php?p=admin/install in your browser
+    ```
+
+    </CodeGroup>
+
+    The terminal wizard prompts you for your site name, admin username, and admin password. The browser wizard presents the same steps as a web form.
+  </Step>
+
+  <Step title="Access the control panel">
+    Once setup is complete, sign in to the Craft control panel at:
+
+    ```
+    http://your-site.test/admin
+    ```
+
+    The default control panel trigger is `admin`. You can change it by setting `CRAFT_CP_TRIGGER` in your `.env` file.
+  </Step>
+</Steps>

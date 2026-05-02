@@ -1,0 +1,128 @@
+{
+  "projectType": "framework",
+  "projectName": "Craft CMS",
+  "projectDescription": "A flexible, PHP-based content management framework for building bespoke digital experiences with a clean content modeling system, Twig templating, GraphQL API, and an extensible plugin architecture.",
+  "theme": "maple",
+  "primaryColor": "#7c7c7c",
+  "lightColor": "#0e0e0e",
+  "darkColor": "#c5c5c5",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "requirements"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/elements",
+              "concepts/fields",
+              "concepts/sections-entries",
+              "concepts/sites-localization"
+            ]
+          },
+          {
+            "group": "Templating",
+            "pages": [
+              "templating/twig-basics",
+              "templating/querying-elements",
+              "templating/global-variables"
+            ]
+          },
+          {
+            "group": "GraphQL API",
+            "pages": [
+              "graphql/overview",
+              "graphql/queries",
+              "graphql/mutations"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/general-config",
+              "configuration/database-config",
+              "configuration/environment-variables"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Extending Craft",
+        "groups": [
+          {
+            "group": "Plugin Development",
+            "pages": [
+              "extend/plugin-basics",
+              "extend/plugin-settings",
+              "extend/migrations"
+            ]
+          },
+          {
+            "group": "Custom Elements & Fields",
+            "pages": [
+              "extend/custom-fields",
+              "extend/custom-elements",
+              "extend/field-types"
+            ]
+          },
+          {
+            "group": "Events & Services",
+            "pages": [
+              "extend/events",
+              "extend/services",
+              "extend/project-config"
+            ]
+          },
+          {
+            "group": "Console Commands",
+            "pages": [
+              "extend/console-commands",
+              "extend/utilities"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Flexible content modeling with custom fields and sections",
+    "Twig-based templating engine with rich global variables",
+    "Auto-generated GraphQL API for headless builds",
+    "Extensible plugin system with Plugin Store",
+    "Multi-site and localization support",
+    "Project Config for version-controlled configuration",
+    "Matrix fields for nested content blocks",
+    "Image transforms and asset management",
+    "Live Preview and draft/revision system",
+    "Console commands via Yii2 CLI"
+  ],
+  "publicApiSurface": [
+    "craft\\base\\Plugin — base class for all plugins",
+    "craft\\base\\Element — base class for all element types",
+    "craft\\base\\Field — base class for all field types",
+    "craft\\base\\Utility — base class for CP utilities",
+    "craft\\base\\Widget — base class for dashboard widgets",
+    "craft\\services\\Elements — element CRUD and queries",
+    "craft\\services\\Fields — field management",
+    "craft\\services\\Plugins — plugin lifecycle management",
+    "craft\\services\\Entries — entry management",
+    "craft\\services\\Assets — asset management",
+    "craft\\services\\Gql — GraphQL schema and execution",
+    "craft\\services\\ProjectConfig — project config management",
+    "craft\\services\\Sites — multi-site management",
+    "craft\\web\\Controller — base web controller",
+    "craft\\console\\Controller — base console controller",
+    "craft\\config\\GeneralConfig — general application config",
+    "craft\\config\\DbConfig — database config",
+    "craft\\helpers\\App::parseEnv() — environment variable parsing",
+    "craft\\events\\* — application event classes"
+  ]
+}

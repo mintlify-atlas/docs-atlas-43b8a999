@@ -1,133 +1,59 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "Craft CMS: Build bespoke content experiences"
+description: "Craft CMS is a flexible PHP framework for building custom digital experiences with powerful content modeling, Twig templating, and a GraphQL API."
 ---
 
-## Setting up
+Craft CMS is a flexible, developer-friendly content management framework built on PHP and Yii2. It gives you a clean slate for content modeling — no assumptions, no forced structure — paired with a Twig templating engine, an auto-generated GraphQL API, and a robust plugin system for extending every part of the platform.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Get Craft installed and running with Composer in minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Requirements" icon="server" href="/requirements">
+    Check PHP, database, and server requirements before you start.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Concepts" icon="layer-group" href="/concepts/elements">
+    Learn about elements, fields, sections, and how content is modeled.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Templating" icon="code" href="/templating/twig-basics">
+    Render content with Twig templates and Craft's global variables.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Build with Craft
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="GraphQL API" icon="diagram-project" href="/graphql/overview">
+    Query your content headlessly with Craft's auto-generated GraphQL schema.
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/configuration/general-config">
+    Tune Craft's behavior with general, database, and environment config.
+  </Card>
+  <Card title="Plugin Development" icon="plug" href="/extend/plugin-basics">
+    Extend Craft with custom plugins using the full extension framework.
+  </Card>
+  <Card title="Custom Fields" icon="table-cells" href="/extend/custom-fields">
+    Create your own field types to model any kind of content.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started quickly
 
-## Make your content agent ready
+<Steps>
+  <Step title="Check requirements">
+    Ensure your server meets the PHP 8.2+, MySQL/PostgreSQL, and extension requirements described on the [requirements page](/requirements).
+  </Step>
+  <Step title="Install via Composer">
+    Run `composer create-project craftcms/craft my-project` to scaffold a new Craft project with all dependencies.
+  </Step>
+  <Step title="Run the setup wizard">
+    Visit your site in a browser or run `php craft setup` in the terminal to configure your database and create an admin account.
+  </Step>
+  <Step title="Model your content">
+    Create sections, define custom fields, and build field layouts in the control panel to match your content structure.
+  </Step>
+</Steps>
 
-Make your docs work for humans and AI agents alike.
-
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
-  </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
-  </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
-  </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
-
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+  Craft CMS is self-hosted. You bring the server; Craft brings the content management. For ecommerce, check out [Craft Commerce](https://craftcms.com/commerce).
+</Note>

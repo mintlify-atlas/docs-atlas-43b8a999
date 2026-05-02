@@ -1,0 +1,325 @@
+---
+title: "GraphQL queries for entries, assets, and users"
+description: "Query entries, assets, users, categories, tags, and global sets via Craft's GraphQL API with filtering, ordering, and pagination support."
+---
+
+Craft exposes a root query field for every major element type it manages. Each field returns either a list of elements, a single element, or a count — and all accept a shared set of filtering, ordering, and pagination arguments derived directly from the underlying element query API. The available fields in the response are defined by Craft's generated interfaces (`EntryInterface`, `AssetInterface`, `UserInterface`, etc.) plus any custom fields attached to the matching field layout.
+
+## Entry queries
+
+Craft registers three generic entry query fields (`entries`, `entry`, `entryCount`) plus additional section-scoped shorthand fields for every section in your schema (e.g., `blogEntries`, `newsEntries`).
+
+### Common arguments
+
+| Argument | Type | Description |
+|---|---|---|
+| `section` | `[String]` | Filter by section handle(s) |
+| `type` | `[String]` | Filter by entry type handle(s) |
+| `id` | `[QueryArgument]` | Filter by element ID(s) |
+| `slug` | `[String]` | Filter by slug(s) |
+| `authorId` | `[QueryArgument]` | Filter by author ID(s) |
+| `authorGroup` | `[String]` | Filter by the author's user group handle |
+| `postDate` | `[String]` | Filter by post date (supports `>= 2024-01-01` notation) |
+| `before` | `String` | Only entries posted before this date |
+| `after` | `String` | Only entries posted on or after this date |
+| `expiryDate` | `[String]` | Filter by expiry date |
+| `orderBy` | `String` | SQL-style order expression, e.g. `"postDate DESC"` |
+| `limit` | `Int` | Maximum number of results |
+| `offset` | `Int` | Number of results to skip |
+| `search` | `String` | Full-text search query |
+| `siteId` | `[QueryArgument]` | Return elements from a specific site |
+| `status` | `[String]` | Element status (`live`, `pending`, `expired`, `disabled`) |
+
+<CodeGroup>
+```graphql Fetch entries from a section
+{
+  entries(section: "blog", limit: 10, orderBy: "postDate DESC") {
+    id
+    title
+    slug
+    url
+    postDate
+    ... on blog_post_Entry {
+      summary
+      heroImage {
+        url
+        alt
+        width
+        height
+      }
+    }
+  }
+}
+```
+
+```graphql Fetch a single entry by slug
+{
+  entry(section: "blog", slug: "my-first-post") {
+    id
+    title
+    url
+    postDate
+    ... on blog_post_Entry {
+      summary
+      body
+    }
+  }
+}
+```
+
+```graphql Section-scoped shorthand field
+{
+  blogEntries(limit: 5, orderBy: "postDate DESC") {
+    id
+    title
+    postDate
+  }
+}
+```
+
+```graphql Full-text search
+{
+  entries(section: "blog", search: "craft cms", orderBy: "score") {
+    id
+    title
+    slug
+  }
+}
+```
+</CodeGroup>
+
+## Pagination
+
+Use `entryCount` alongside `entries` to implement offset-based pagination. Both queries accept identical filter arguments, so you can reuse the same variables.
+
+```graphql
+query PaginatedBlog($limit: Int!, $offset: Int!) {
+  total: entryCount(section: "blog")
+  entries(section: "blog", limit: $limit, offset: $offset, orderBy: "postDate DESC") {
+    id
+    title
+    slug
+    postDate
+  }
+}
+```
+
+```json Variables
+{
+  "limit": 10,
+  "offset": 0
+}
+```
+
+<Tip>
+  The same `*Count` pattern is available for every element type: `assetCount`, `userCount`, `categoryCount`, `tagCount`.
+</Tip>
+
+## Asset queries
+
+The `assets`, `asset`, and `assetCount` fields query elements from volumes included in your schema.
+
+### Common arguments
+
+| Argument | Type | Description |
+|---|---|---|
+| `volume` | `[String]` | Filter by volume handle(s) |
+| `kind` | `[String]` | Filter by file kind: `image`, `pdf`, `document`, etc. |
+| `filename` | `[String]` | Filter by filename |
+| `extension` | `[String]` | Filter by file extension |
+| `width` | `[QueryArgument]` | Filter by image width in pixels |
+| `height` | `[QueryArgument]` | Filter by image height in pixels |
+| `id` | `[QueryArgument]` | Filter by element ID(s) |
+| `search` | `String` | Full-text search |
+| `orderBy` | `String` | Sort expression |
+| `limit` | `Int` | Maximum results |
+| `offset` | `Int` | Results to skip |
+
+<CodeGroup>
+```graphql Fetch images from a volume
+{
+  assets(volume: "images", kind: ["image"], limit: 20) {
+    id
+    filename
+    alt
+    url
+    width
+    height
+    mimeType
+    size
+  }
+}
+```
+
+```graphql Asset with image transform
+{
+  assets(volume: "images", kind: ["image"]) {
+    id
+    filename
+    alt
+    url(transform: { width: 800, format: "webp" })
+    srcset(sizes: ["400w", "800w", "1200w"])
+    width(transform: { width: 800 })
+    height(transform: { width: 800 })
+  }
+}
+```
+
+```graphql Single asset by ID
+{
+  asset(id: 42) {
+    id
+    filename
+    url
+    mimeType
+    dateModified
+  }
+}
+```
+</CodeGroup>
+
+## User queries
+
+The `users`, `user`, and `userCount` fields are only available when the active schema has permission to query users.
+
+### Common arguments
+
+| Argument | Type | Description |
+|---|---|---|
+| `id` | `[QueryArgument]` | Filter by user ID(s) |
+| `username` | `[String]` | Filter by username |
+| `email` | `[String]` | Filter by email address |
+| `fullName` | `[String]` | Filter by full name |
+| `groupId` | `[QueryArgument]` | Filter by user group ID |
+| `group` | `[String]` | Filter by user group handle |
+| `orderBy` | `String` | Sort expression |
+| `limit` | `Int` | Maximum results |
+| `offset` | `Int` | Results to skip |
+
+```graphql
+{
+  users(group: "editors", orderBy: "username ASC") {
+    id
+    username
+    fullName
+    email
+    photo {
+      url
+      alt
+    }
+  }
+}
+```
+
+## Category, tag, and global set queries
+
+Craft also exposes `categories`, `tags`, and `globalSets` query fields.
+
+<CodeGroup>
+```graphql Categories
+{
+  categories(group: "topics") {
+    id
+    title
+    slug
+    level
+    children {
+      id
+      title
+      slug
+    }
+  }
+}
+```
+
+```graphql Tags
+{
+  tags(group: "keywords") {
+    id
+    title
+    slug
+  }
+}
+```
+
+```graphql Global sets
+{
+  globalSets(handle: "siteSettings") {
+    id
+    name
+    handle
+    ... on siteSettings_GlobalSet {
+      contactEmail
+      socialLinks
+    }
+  }
+}
+```
+</CodeGroup>
+
+## Eager loading related entries
+
+Craft's GraphQL resolver automatically eager loads nested fields when you request them. No special syntax is required — simply include the field in your selection set.
+
+```graphql
+{
+  entries(section: "blog", limit: 10) {
+    id
+    title
+    ... on blog_post_Entry {
+      # Related entries via a Matrix / entries field
+      contentBlocks {
+        ... on contentBlocks_imageBlock_Entry {
+          image {
+            url
+            alt
+          }
+          caption
+        }
+        ... on contentBlocks_textBlock_Entry {
+          body
+        }
+      }
+      # Related entry via a field
+      category {
+        id
+        title
+        slug
+      }
+      # Author (eager loaded when user queries are enabled)
+      author {
+        id
+        fullName
+      }
+    }
+  }
+}
+```
+
+<Note>
+  Concrete type names like `blog_post_Entry` follow the pattern `{sectionHandle}_{entryTypeHandle}_Entry`. Use the GraphiQL IDE in the control panel to browse the exact type names generated for your schema.
+</Note>
+
+## Structure section traversal
+
+For structure sections, entries expose `parent`, `children`, `ancestors`, and `descendants` fields. Each accepts the same arguments as the `entries` query.
+
+```graphql
+{
+  entries(section: "pages", level: 1) {
+    id
+    title
+    slug
+    children {
+      id
+      title
+      slug
+      children {
+        id
+        title
+        slug
+      }
+    }
+  }
+}
+```

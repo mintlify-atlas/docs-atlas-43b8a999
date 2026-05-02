@@ -1,0 +1,113 @@
+---
+title: "GraphQL API overview for Craft CMS"
+description: "Craft CMS auto-generates a GraphQL API from your content schema. Learn how to enable it, authenticate requests, and explore the schema."
+---
+
+Craft CMS includes a built-in GraphQL API that is automatically generated from your content schema. Rather than hand-writing resolvers, Craft inspects your sections, entry types, volumes, and custom fields to expose a fully typed, queryable API. The schema reflects only the content your active token's permissions allow, so every project gets a tailored, secure surface area out of the box.
+
+## Enabling GraphQL
+
+GraphQL is disabled by default. Enable it via the `enableGql` general config setting, which you can toggle through the control panel.
+
+<Steps>
+  <Step title="Open GraphQL settings">
+    In the Craft control panel, navigate to **Settings → GraphQL**.
+  </Step>
+  <Step title="Enable the API">
+    Toggle **Enable GraphQL API** on and save. This sets `enableGql` to `true` in your project config.
+  </Step>
+  <Step title="Create a schema">
+    Under **Schemas**, create or edit a schema. Assign it the sections, volumes, and element types it should expose, and choose whether it is public or requires a token.
+  </Step>
+  <Step title="Generate a token (private schemas)">
+    For non-public schemas, click **New Token**, give it a name, link it to your schema, and copy the generated token string. Store it securely — Craft shows it only once.
+  </Step>
+</Steps>
+
+## The API endpoint
+
+All queries and mutations are sent as `POST` requests to a single endpoint. Craft handles them via the `graphql/api` action:
+
+```
+POST https://example.com/index.php?action=graphql/api
+```
+
+When `omitScriptNameInUrls` is enabled and your web server is configured for URL rewriting, the URL simplifies to:
+
+```
+POST https://example.com/actions/graphql/api
+```
+
+Requests must include a `Content-Type: application/json` header (or `application/graphql` for raw query bodies) and the JSON payload:
+
+```json
+{
+  "query": "{ entries { title } }",
+  "variables": {}
+}
+```
+
+## Authentication
+
+Craft uses **schemas** and **tokens** to control API access.
+
+| Schema type | How to authenticate |
+|---|---|
+| Public schema | No token required — requests are made anonymously |
+| Private schema | Include an `Authorization: Bearer <token>` header |
+
+```bash
+curl -X POST https://example.com/api \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
+  -d '{"query":"{ entries { title } }"}'
+```
+
+<Note>
+  Tokens are scoped to a single schema. The schema defines which element types, sections, and volumes are accessible, as well as whether mutations (write operations) are permitted.
+</Note>
+
+## CORS
+
+The controller sets `Access-Control-Allow-Credentials: true` and, depending on `allowedGraphqlOrigins` in your general config, may set a wildcard or specific `Access-Control-Allow-Origin` header. Configure allowed origins to restrict cross-site access:
+
+```php
+// config/general.php
+return [
+    'allowedGraphqlOrigins' => [
+        'https://my-frontend.example.com',
+    ],
+];
+```
+
+## The GraphQL playground
+
+Craft ships with a built-in **GraphiQL** IDE available in the control panel at **GraphQL → GraphiQL**. Use it to:
+
+- Browse the auto-generated schema documentation
+- Write and run queries interactively
+- Test mutations with variables
+
+The playground runs under your CP session, so it has access to all schemas without needing a token.
+
+## Introspection
+
+By default, introspection is enabled for all requests. You can disable it for public schemas to prevent schema exposure in production by handling the `DefineGqlValidationRulesEvent` event, or by configuring the schema permissions to be minimal.
+
+<Tip>
+  Use the GraphiQL IDE in the control panel to explore your schema structure before building client queries. The **Docs** panel on the right side of the IDE is generated live from introspection.
+</Tip>
+
+## Schema components
+
+Craft's GraphQL schema is built from several layers:
+
+| Component | Description |
+|---|---|
+| **Interfaces** | Abstract types such as `EntryInterface`, `AssetInterface`, `UserInterface` |
+| **Types** | Concrete per-entry-type or per-volume implementations (e.g., `blog_post_Entry`) |
+| **Queries** | Root query fields: `entries`, `entry`, `entryCount`, `assets`, `users`, etc. |
+| **Mutations** | Root mutation fields: `save_<section>_<type>_Entry`, `deleteEntry`, etc. |
+| **Directives** | Field-level transformers: `@formatDateTime`, `@transform`, `@markdown`, `@stripTags`, `@trim`, `@parseRefs` |
+
+The exact fields available in a query depend on which sections and volumes your schema has access to, so two tokens issued against different schemas will produce different introspection results from the same Craft installation.

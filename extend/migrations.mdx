@@ -1,0 +1,269 @@
+---
+title: "Database migrations in Craft CMS plugins"
+description: "Use Craft CMS migrations to modify the database schema when your plugin is installed, updated, or uninstalled—with up() and down() methods."
+---
+
+Migrations are versioned PHP classes that describe database changes in a repeatable, reversible way. When you install, update, or uninstall a Craft plugin, Craft runs the appropriate migration classes in order so every environment stays in sync. Each migration extends `craft\db\Migration`, which itself extends Yii 2's `yii\db\Migration` and wraps every operation in a database transaction automatically.
+
+## Migration anatomy
+
+A migration class lives in your plugin's `src/migrations/` directory. The file name encodes the date and a description; the class extends `craft\db\Migration` and implements `safeUp()` and `safeDown()`.
+
+```php src/migrations/m240101_120000_add_widgets_table.php
+<?php
+
+namespace mynamespace\myplugin\migrations;
+
+use craft\db\Migration;
+
+class m240101_120000_add_widgets_table extends Migration
+{
+    /**
+     * Apply the migration: create the table and its indexes.
+     */
+    public function safeUp(): bool
+    {
+        $this->createTable('{{%myplugin_widgets}}', [
+            'id'          => $this->primaryKey(),
+            'title'       => $this->string()->notNull(),
+            'description' => $this->text(),
+            'sortOrder'   => $this->smallInteger()->unsigned(),
+            'dateCreated' => $this->dateTime()->notNull(),
+            'dateUpdated' => $this->dateTime()->notNull(),
+            'uid'         => $this->uid(),
+        ]);
+
+        $this->createIndex(null, '{{%myplugin_widgets}}', ['title'], false);
+
+        return true;
+    }
+
+    /**
+     * Revert the migration: remove everything safeUp() created.
+     */
+    public function safeDown(): bool
+    {
+        $this->dropTableIfExists('{{%myplugin_widgets}}');
+
+        return true;
+    }
+}
+```
+
+<Note>
+  Table names wrapped in `{{%...}}` are automatically prefixed with the database table prefix configured in `config/db.php`. Always use this syntax for portability.
+</Note>
+
+## `safeUp()` and `safeDown()`
+
+`craft\db\Migration` overrides Yii's `up()` and `down()` to wrap execution in a database transaction. You should implement `safeUp()` and `safeDown()` rather than `up()` and `down()` directly—Craft calls the safe variants inside the transaction and rolls back automatically if either returns `false` or throws an exception.
+
+```php
+public function safeUp(): bool
+{
+    // All DDL and DML here runs inside a transaction.
+    $this->addColumn('{{%myplugin_widgets}}', 'colour', $this->string(32));
+    return true;
+}
+
+public function safeDown(): bool
+{
+    $this->dropColumn('{{%myplugin_widgets}}', 'colour');
+    return true;
+}
+```
+
+<Warning>
+  Not all database engines (notably MySQL with DDL statements) support transactional schema changes. On those engines a failed migration may leave the schema in a partially-applied state even though `safeUp()` was used.
+</Warning>
+
+## Common schema builder methods
+
+`craft\db\Migration` inherits all of Yii's schema builder methods and adds several Craft-specific helpers:
+
+| Method | Purpose |
+|---|---|
+| `$this->createTable($table, $columns)` | Create a new table |
+| `$this->dropTable($table)` | Drop a table |
+| `$this->dropTableIfExists($table)` | Drop a table only if it exists |
+| `$this->addColumn($table, $column, $type)` | Add a column to an existing table |
+| `$this->dropColumn($table, $column)` | Remove a column |
+| `$this->renameColumn($table, $old, $new)` | Rename a column |
+| `$this->createIndex($name, $table, $columns, $unique)` | Add an index |
+| `$this->addForeignKey(...)` | Add a foreign key constraint |
+| `$this->insert($table, $row)` | Insert a row |
+| `$this->update($table, $columns, $condition)` | Update rows |
+| `$this->delete($table, $condition)` | Delete rows |
+| `$this->uid()` | Column type for Craft UIDs (`char(36)`) |
+
+## The install migration
+
+The install migration is special: it runs when your plugin is installed and is reversed when your plugin is uninstalled. Craft looks for a class named `Install` (file `src/migrations/Install.php`). The `createInstallMigration()` method on `craft\base\Plugin` discovers and runs it automatically.
+
+```php src/migrations/Install.php
+<?php
+
+namespace mynamespace\myplugin\migrations;
+
+use craft\db\Migration;
+
+class Install extends Migration
+{
+    public function safeUp(): bool
+    {
+        $this->createTable('{{%myplugin_widgets}}', [
+            'id'          => $this->primaryKey(),
+            'title'       => $this->string()->notNull(),
+            'dateCreated' => $this->dateTime()->notNull(),
+            'dateUpdated' => $this->dateTime()->notNull(),
+            'uid'         => $this->uid(),
+        ]);
+
+        return true;
+    }
+
+    public function safeDown(): bool
+    {
+        $this->dropTableIfExists('{{%myplugin_widgets}}');
+
+        return true;
+    }
+}
+```
+
+<Tip>
+  The `Install` migration is run outside of the regular migration history. When Craft installs the plugin it marks all other existing migrations as already applied, so you do not need to repeat install migration logic in subsequent numbered migrations.
+</Tip>
+
+## Creating and running a migration
+
+<Steps>
+  <Step title="Generate the migration file">
+    Use the `migrate/create` CLI command to scaffold a timestamped migration class for your plugin:
+
+    ```bash
+    php craft migrate/create add_colour_column --plugin=my-plugin
+    ```
+
+    Craft creates the file at `src/migrations/m<timestamp>_add_colour_column.php` with empty `safeUp()` and `safeDown()` stubs.
+  </Step>
+
+  <Step title="Implement safeUp() and safeDown()">
+    Open the generated file and fill in both methods. Always implement `safeDown()` so the migration can be rolled back cleanly:
+
+    ```php
+    public function safeUp(): bool
+    {
+        $this->addColumn(
+            '{{%myplugin_widgets}}',
+            'colour',
+            $this->string(32)->after('title')
+        );
+        return true;
+    }
+
+    public function safeDown(): bool
+    {
+        $this->dropColumn('{{%myplugin_widgets}}', 'colour');
+        return true;
+    }
+    ```
+  </Step>
+
+  <Step title="Run pending migrations">
+    Apply all unapplied migrations for your plugin:
+
+    ```bash
+    php craft migrate/up --plugin=my-plugin
+    ```
+
+    To apply all pending Craft and plugin migrations at once:
+
+    ```bash
+    php craft migrate/all
+    ```
+  </Step>
+
+  <Step title="Roll back a migration (if needed)">
+    Revert the most recent migration:
+
+    ```bash
+    php craft migrate/down 1 --plugin=my-plugin
+    ```
+
+    <Warning>
+      Rolling back in production is rarely safe. Prefer writing a forward migration that undoes the previous change.
+    </Warning>
+  </Step>
+</Steps>
+
+## Install migration vs. regular migrations
+
+| | Install migration (`Install.php`) | Regular migrations (`m<timestamp>_*.php`) |
+|---|---|---|
+| **When it runs** | On plugin install / uninstall | When `migrate/up` is executed after an update |
+| **Tracked in history** | No | Yes |
+| **Reversed on** | Plugin uninstall | `migrate/down` |
+| **Purpose** | Full schema setup and teardown | Incremental schema changes between versions |
+
+<CodeGroup>
+
+```php Install.php
+<?php
+
+namespace mynamespace\myplugin\migrations;
+
+use craft\db\Migration;
+
+// Runs on install; reversed on uninstall.
+class Install extends Migration
+{
+    public function safeUp(): bool
+    {
+        $this->createTable('{{%myplugin_widgets}}', [
+            'id'          => $this->primaryKey(),
+            'title'       => $this->string()->notNull(),
+            'dateCreated' => $this->dateTime()->notNull(),
+            'dateUpdated' => $this->dateTime()->notNull(),
+            'uid'         => $this->uid(),
+        ]);
+        return true;
+    }
+
+    public function safeDown(): bool
+    {
+        $this->dropTableIfExists('{{%myplugin_widgets}}');
+        return true;
+    }
+}
+```
+
+```php m240601_090000_add_colour_column.php
+<?php
+
+namespace mynamespace\myplugin\migrations;
+
+use craft\db\Migration;
+
+// Incremental change tracked in migration history.
+class m240601_090000_add_colour_column extends Migration
+{
+    public function safeUp(): bool
+    {
+        $this->addColumn(
+            '{{%myplugin_widgets}}',
+            'colour',
+            $this->string(32)->after('title')
+        );
+        return true;
+    }
+
+    public function safeDown(): bool
+    {
+        $this->dropColumn('{{%myplugin_widgets}}', 'colour');
+        return true;
+    }
+}
+```
+
+</CodeGroup>

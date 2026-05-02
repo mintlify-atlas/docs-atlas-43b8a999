@@ -1,0 +1,165 @@
+---
+title: "Environment variables and aliases in Craft CMS"
+description: "Use .env files to store sensitive config like DB credentials and security keys, then reference them with $VARIABLE_NAME syntax in Craft."
+---
+
+Craft uses a `.env` file at the project root to keep sensitive or environment-specific values — like database passwords and security keys — out of your codebase. Config files then reference those values by name, so the same PHP files can be committed to version control and work correctly in every environment.
+
+<Warning>
+Add `.env` to your `.gitignore` file and never commit it to version control. Anyone with access to that file can compromise your database credentials and security key.
+</Warning>
+
+## The .env file
+
+The `.env` file is a plain-text file containing `KEY=value` pairs, one per line. Craft uses the [PHP dotenv](https://github.com/vlucas/phpdotenv) library to load it automatically.
+
+A typical Craft project's `.env` looks like this:
+
+```dotenv .env
+# Environment
+CRAFT_ENVIRONMENT=dev
+
+# Security
+CRAFT_SECURITY_KEY=your-random-32-char-or-longer-key-here
+
+# Database
+CRAFT_DB_DRIVER=mysql
+CRAFT_DB_SERVER=127.0.0.1
+CRAFT_DB_PORT=3306
+CRAFT_DB_DATABASE=my_craft_db
+CRAFT_DB_USER=db_user
+CRAFT_DB_PASSWORD=db_password
+CRAFT_DB_TABLE_PREFIX=
+
+# Site URL
+CRAFT_WEB_URL=http://my-project.tld
+```
+
+<Tip>
+Your project should include a `.env.example` file — a copy of `.env` with placeholder values — that **is** committed to version control. New team members copy it to `.env` and fill in their local values.
+</Tip>
+
+## Reading env vars in config files
+
+### `App::env()`
+
+`craft\helpers\App::env()` is the recommended way to read a single environment variable. It checks PHP constants, `$_SERVER`, and `getenv()` in that order, and coerces `'true'`/`'false'` strings to booleans automatically.
+
+```php config/general.php
+use craft\helpers\App;
+
+return GeneralConfig::create()
+    ->securityKey(App::env('CRAFT_SECURITY_KEY'))
+    ->devMode(App::env('CRAFT_DEV_MODE') ?? false);
+```
+
+### `App::parseEnv()`
+
+`craft\helpers\App::parseEnv()` resolves a string that may contain an environment variable reference (`$VARIABLE_NAME`) or an alias (`@aliasName`). Use it when a config value comes from a field or another string source, rather than being read directly from the environment.
+
+```php
+use craft\helpers\App;
+
+// Resolves the env variable and returns its value
+$value = App::parseEnv('$SMTP_PASSWORD');
+
+// Resolves the @webroot alias to its mapped path
+$path = App::parseEnv('@webroot/uploads');
+```
+
+If the referenced environment variable is not defined, `parseEnv()` returns `null`.
+
+## `$VARIABLE_NAME` syntax
+
+In certain Craft settings — such as volume base paths and URLs — you can write `$VARIABLE_NAME` directly in the value string. Craft automatically calls `App::parseEnv()` on these fields, so the variable is resolved at runtime.
+
+For example, in an asset volume configured in the control panel:
+
+| Field | Value |
+|-------|-------|
+| Base path | `$ASSETS_BASE_PATH` |
+| Base URL | `$ASSETS_BASE_URL` |
+
+The corresponding `.env` entries:
+
+```dotenv .env
+ASSETS_BASE_PATH=/var/www/html/web/uploads
+ASSETS_BASE_URL=https://my-project.tld/uploads
+```
+
+## `@aliasName` syntax
+
+Craft provides path aliases — short tokens that map to filesystem paths or URLs. Aliases begin with `@`.
+
+| Alias | Resolves to |
+|-------|-------------|
+| `@root` | Project root directory |
+| `@webroot` | Web root directory |
+| `@web` | Web root URL |
+| `@craft` | Craft's `src/` directory |
+
+You can define your own aliases in `config/general.php`:
+
+```php config/general.php
+use craft\config\GeneralConfig;
+use craft\helpers\App;
+
+return GeneralConfig::create()
+    ->aliases([
+        '@webroot' => dirname(__DIR__) . '/web',
+        '@web' => App::env('CRAFT_WEB_URL'),
+    ]);
+```
+
+Aliases can then be used anywhere `App::parseEnv()` is applied:
+
+```php
+$path = App::parseEnv('@webroot/uploads'); // /var/www/html/web/uploads
+```
+
+## Required environment variables
+
+| Variable | Purpose |
+|----------|---------|
+| `CRAFT_SECURITY_KEY` | Cryptographic key for hashing and encryption. Required. |
+| `CRAFT_DB_DSN` | Full PDO DSN. Use this **or** the individual DB variables below. |
+| `CRAFT_DB_DRIVER` | Database driver: `mysql` or `pgsql`. |
+| `CRAFT_DB_SERVER` | Database hostname or IP address. |
+| `CRAFT_DB_DATABASE` | Database name. |
+| `CRAFT_DB_USER` | Database username. |
+| `CRAFT_DB_PASSWORD` | Database password. |
+
+## Multi-environment config with `CRAFT_ENVIRONMENT`
+
+Set `CRAFT_ENVIRONMENT` to a value that describes the current environment (e.g. `dev`, `staging`, `production`). You can then read it in your config files to vary settings per environment.
+
+```dotenv .env (local)
+CRAFT_ENVIRONMENT=dev
+CRAFT_DEV_MODE=true
+```
+
+```dotenv .env (production)
+CRAFT_ENVIRONMENT=production
+CRAFT_DEV_MODE=false
+```
+
+Reference it in `config/general.php`:
+
+```php config/general.php
+<?php
+
+use craft\config\GeneralConfig;
+use craft\helpers\App;
+
+$env = App::env('CRAFT_ENVIRONMENT') ?? 'production';
+
+return GeneralConfig::create()
+    ->securityKey(App::env('CRAFT_SECURITY_KEY'))
+    ->devMode(App::env('CRAFT_DEV_MODE') ?? false)
+    ->allowAdminChanges($env !== 'production')
+    ->disallowRobots($env !== 'production');
+```
+
+<Note>
+`allowAdminChanges` and `disallowRobots` are good candidates for environment-specific values. Disabling admin changes on production prevents accidental configuration drift, and disallowing robots on staging prevents search engines from indexing test content.
+</Note>

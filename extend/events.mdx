@@ -1,0 +1,209 @@
+---
+title: "Using Craft CMS events to extend functionality"
+description: "Hook into Craft CMS behavior using Yii2 events—listen to element saves, field registration, plugin lifecycle, and more from your plugin's init()."
+---
+
+Craft is built on Yii 2, which means all core behavior is exposed through class-level events. Your plugin can listen to any event by calling `Event::on()` inside its `init()` method. This approach is non-destructive—multiple listeners can attach to the same event without conflicting—and keeps your integration decoupled from the classes it observes.
+
+## Attaching event handlers
+
+Register listeners inside your plugin's `init()` method so they are active on every request:
+
+```php src/Plugin.php
+<?php
+
+namespace mynamespace\myplugin;
+
+use craft\base\Plugin as BasePlugin;
+use craft\events\ElementEvent;
+use craft\services\Elements;
+use yii\base\Event;
+
+class Plugin extends BasePlugin
+{
+    public function init(): void
+    {
+        parent::init();
+
+        Event::on(
+            Elements::class,
+            Elements::EVENT_AFTER_SAVE_ELEMENT,
+            function(ElementEvent $e) {
+                // $e->element is the element that was just saved
+            }
+        );
+    }
+}
+```
+
+The signature is always `Event::on(ClassName, EVENT_CONSTANT, callable)`. Craft's own `craft\base\Event` extends `yii\base\Event` and adds a `once()` helper for single-fire listeners.
+
+## One-time listeners
+
+Use `Event::once()` when you only need to react to the first occurrence:
+
+```php
+use craft\base\Event;
+use craft\events\ElementEvent;
+use craft\services\Elements;
+
+Event::once(
+    Elements::class,
+    Elements::EVENT_AFTER_SAVE_ELEMENT,
+    function(ElementEvent $e) {
+        // Fires only the first time any element is saved in this request
+    }
+);
+```
+
+## Key events reference
+
+### Elements service (`craft\services\Elements`)
+
+| Constant | Event object | When it fires |
+|---|---|---|
+| `EVENT_BEFORE_SAVE_ELEMENT` | `ElementEvent` | Before any element is saved |
+| `EVENT_AFTER_SAVE_ELEMENT` | `ElementEvent` | After any element is saved |
+| `EVENT_BEFORE_DELETE_ELEMENT` | `DeleteElementEvent` | Before any element is deleted |
+| `EVENT_AFTER_DELETE_ELEMENT` | `ElementEvent` | After any element is deleted |
+| `EVENT_REGISTER_ELEMENT_TYPES` | `RegisterComponentTypesEvent` | When Craft collects available element types |
+
+### Fields service (`craft\services\Fields`)
+
+| Constant | Event object | When it fires |
+|---|---|---|
+| `EVENT_REGISTER_FIELD_TYPES` | `RegisterComponentTypesEvent` | When Craft collects available field types |
+
+### Plugins service (`craft\services\Plugins`)
+
+| Constant | Event object | When it fires |
+|---|---|---|
+| `EVENT_BEFORE_INSTALL_PLUGIN` | `PluginEvent` | Before a plugin is installed |
+| `EVENT_AFTER_INSTALL_PLUGIN` | `PluginEvent` | After a plugin is installed |
+
+## Common patterns
+
+### Checking whether an element is new
+
+The `ElementEvent` object exposes `$isNew` to tell you whether the element was just created rather than updated:
+
+```php
+use craft\events\ElementEvent;
+use craft\services\Elements;
+use yii\base\Event;
+
+Event::on(
+    Elements::class,
+    Elements::EVENT_AFTER_SAVE_ELEMENT,
+    function(ElementEvent $e) {
+        if ($e->isNew) {
+            // Element was created for the first time
+        }
+    }
+);
+```
+
+### Skipping drafts and revisions
+
+Most `beforeSaveElement` / `afterSaveElement` handlers should ignore drafts and revisions to avoid running on every autosave:
+
+```php
+use craft\events\ElementEvent;
+use craft\helpers\ElementHelper;
+use craft\services\Elements;
+use yii\base\Event;
+
+Event::on(
+    Elements::class,
+    Elements::EVENT_AFTER_SAVE_ELEMENT,
+    function(ElementEvent $e) {
+        if (ElementHelper::isDraftOrRevision($e->element)) {
+            return;
+        }
+
+        // Your logic here — only runs for canonical elements
+    }
+);
+```
+
+### Registering a custom element type
+
+```php
+use craft\events\RegisterComponentTypesEvent;
+use craft\services\Elements;
+use mynamespace\myplugin\elements\MyElement;
+use yii\base\Event;
+
+Event::on(
+    Elements::class,
+    Elements::EVENT_REGISTER_ELEMENT_TYPES,
+    function(RegisterComponentTypesEvent $e) {
+        $e->types[] = MyElement::class;
+    }
+);
+```
+
+### Registering a custom field type
+
+```php
+use craft\events\RegisterComponentTypesEvent;
+use craft\services\Fields;
+use mynamespace\myplugin\fields\MyField;
+use yii\base\Event;
+
+Event::on(
+    Fields::class,
+    Fields::EVENT_REGISTER_FIELD_TYPES,
+    function(RegisterComponentTypesEvent $e) {
+        $e->types[] = MyField::class;
+    }
+);
+```
+
+### Cancellable events
+
+Some events extend `CancelableEvent` and respect `$event->isValid`. Setting it to `false` stops the operation:
+
+```php
+use craft\events\ElementEvent;
+use craft\services\Elements;
+use yii\base\Event;
+
+Event::on(
+    Elements::class,
+    Elements::EVENT_BEFORE_SAVE_ELEMENT,
+    function(ElementEvent $e) {
+        if (/* some condition */) {
+            $e->isValid = false; // Prevents the save
+        }
+    }
+);
+```
+
+<Warning>
+  Not every `before*` event is cancellable. Check the event class docs (or its `@event` DocBlock in the source) to confirm it extends `CancelableEvent` before relying on `$isValid`.
+</Warning>
+
+## Removing listeners
+
+Use `Event::off()` to detach a handler you no longer need. You must hold a reference to the callable to remove it:
+
+```php
+use craft\events\ElementEvent;
+use craft\services\Elements;
+use yii\base\Event;
+
+$handler = function(ElementEvent $e) {
+    // ...
+};
+
+// Attach
+Event::on(Elements::class, Elements::EVENT_AFTER_SAVE_ELEMENT, $handler);
+
+// Detach later
+Event::off(Elements::class, Elements::EVENT_AFTER_SAVE_ELEMENT, $handler);
+```
+
+<Tip>
+  Inline closures registered with `Event::on()` cannot be removed with `Event::off()` because PHP treats each anonymous function as a distinct object. Store the closure in a variable or property if you need to detach it later.
+</Tip>

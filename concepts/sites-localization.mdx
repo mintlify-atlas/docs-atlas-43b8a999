@@ -1,0 +1,160 @@
+---
+title: "Multi-site setup and localization in Craft CMS"
+description: "Craft CMS supports multiple sites in a single installation, with per-site content, languages, base URLs, and propagation rules for entries."
+---
+
+A single Craft installation can power multiple websites—different languages, regional editions, or entirely separate brands—all sharing one control panel, one database, and one codebase. Each **site** has its own base URL, language, and content. Elements can be enabled or disabled per site, and their field values can be translated independently or kept in sync depending on your propagation configuration.
+
+## What is a site?
+
+A site in Craft (`craft\models\Site`) represents one front-end destination. It has:
+
+- A **name** shown in the control panel
+- A **handle** used in code and templates (e.g., `default`, `frenchSite`)
+- A **base URL** that can reference environment variables
+- A **language** (an IETF language tag such as `en-US` or `fr-FR`)
+- A **primary** flag—exactly one site is the primary site for the installation
+
+The `Sites` service exposes the full list:
+
+```php
+$allSites    = Craft::$app->getSites()->getAllSites();
+$currentSite = Craft::$app->getSites()->getCurrentSite();
+$primarySite = Craft::$app->getSites()->getPrimarySite();
+```
+
+## Languages and locales
+
+Each site is assigned one language tag. Craft uses this value to:
+
+- Format dates, numbers, and currencies via the `Formatter` class
+- Drive the field translation method `language` (fields share values across sites with the same language)
+- Populate `craft.app.language` in templates for use in `<html lang="">` attributes
+
+```twig
+<html lang="{{ craft.app.language }}">
+```
+
+<Note>
+  Craft does not bundle translation files for your content—it handles the *infrastructure* for multi-locale content. You author translated content in the control panel for each site.
+</Note>
+
+## Per-site base URLs
+
+Base URLs are typically stored as environment variables so they differ between development, staging, and production without touching the database or project config.
+
+Define your environment variable in `.env`:
+
+```ini
+PRIMARY_SITE_URL="https://example.com"
+FRENCH_SITE_URL="https://fr.example.com"
+```
+
+Then reference it in the site's base URL setting:
+
+```
+$PRIMARY_SITE_URL
+```
+
+Craft resolves `$VAR_NAME` tokens using PHP environment variables or values from the project's `.env` file.
+
+<Tip>
+  You can also use `@web` (the detected web root URL) or `@webroot` (the file system path) as aliases in site URLs and volume base paths.
+</Tip>
+
+## Propagation settings
+
+When an entry is saved, Craft uses the section's **propagation method** to decide which other sites receive a copy of that entry. The available methods come from the `PropagationMethod` enum:
+
+| Method | Behaviour |
+|--------|-----------|
+| `all` | The entry is propagated to every site |
+| `siteGroup` | The entry is propagated to all sites in the same site group |
+| `language` | The entry is propagated to sites with the same language |
+| `custom` | Propagation targets are determined by a custom event handler |
+| `none` | The entry exists only on the site it was created for |
+
+```php
+use craft\enums\PropagationMethod;
+
+// Check a section's propagation method
+if ($section->propagationMethod === PropagationMethod::All) {
+    // entry will appear on every site
+}
+```
+
+Elements enabled on a site show up in front-end queries for that site. You can toggle per-site enablement for each entry in the control panel without affecting its status on other sites.
+
+## Site groups
+
+Sites can be organised into **site groups** (`craft\models\SiteGroup`). Groups are used in two ways:
+
+1. **Propagation** — the `siteGroup` propagation method copies entries only to other sites in the same group.
+2. **Organisation** — groups give the control panel a way to cluster related sites (e.g., all language variants of one brand) visually.
+
+```php
+$groups = Craft::$app->getSites()->getAllGroups();
+```
+
+## Setting up a second site
+
+<Steps>
+  <Step title="Create the site in the control panel">
+    Go to **Settings → Sites** and click **New Site**. Give it a name, handle, language, and base URL. Optionally assign it to an existing site group or create a new group.
+  </Step>
+  <Step title="Configure section settings for the new site">
+    Open each section under **Settings → Sections** and click the section name to reveal per-site settings. Enable the new site, set the URI format (or leave blank for no public URL), and choose the propagation method.
+  </Step>
+  <Step title="Set field translation methods">
+    For each custom field that should have independent values per site (e.g., `body`, `summary`), open the field in **Settings → Fields** and change its translation method to **Translate for each site**. Fields that should share a value (e.g., a relational field or a toggle) can remain at **Not translatable**.
+  </Step>
+  <Step title="Set the template path">
+    By default all sites share the same `templates/` directory. Use conditional logic in shared templates to serve site-specific output:
+
+    ```twig
+    {% if craft.app.sites.currentSite.handle == 'frenchSite' %}
+      {# French-specific markup #}
+    {% else %}
+      {# Default markup #}
+    {% endif %}
+    ```
+
+    For more complex setups, register additional template roots for a site using the `View::EVENT_REGISTER_SITE_TEMPLATE_ROOTS` event inside a plugin.
+  </Step>
+  <Step title="Propagate existing entries">
+    After enabling a new site on existing sections, run the **Resave Entries** utility (or the CLI command) to create per-site rows for existing entries:
+
+    ```bash
+    php craft resave/entries --section=blog --update-search-index
+    ```
+  </Step>
+</Steps>
+
+## Querying by site
+
+Element queries default to the current site. Pass a site handle or `'*'` to query across sites:
+
+```twig
+{# Entries for the French site only #}
+{% set frPosts = craft.entries()
+    .section('blog')
+    .site('frenchSite')
+    .all() %}
+
+{# Same entry across all sites #}
+{% set allVersions = craft.entries()
+    .id(entry.id)
+    .site('*')
+    .all() %}
+```
+
+In PHP:
+
+```php
+use craft\elements\Entry;
+
+$frEntries = Entry::find()
+    ->section('blog')
+    ->site('frenchSite')
+    ->all();
+```

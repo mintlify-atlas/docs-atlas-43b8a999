@@ -1,0 +1,282 @@
+---
+title: "GraphQL mutations: save and delete content"
+description: "Craft CMS GraphQL mutations let you create, save, and delete entries, assets, and users programmatically via the API with auth tokens."
+---
+
+Craft's GraphQL API supports mutations for creating, updating, and deleting entries, assets, categories, tags, and global sets. Mutations follow the same schema-aware permission model as queries: they are only available when the active token's schema explicitly grants write access, and the mutation fields themselves only appear in introspection when those permissions are present.
+
+<Warning>
+  Mutations require a **private schema** with write permissions enabled. A public schema (no token) is read-only. Always use the `Authorization: Bearer <token>` header and store your token securely — treat it like a password.
+</Warning>
+
+## Authorization
+
+Include the token in every mutating request using the standard `Authorization` header:
+
+```bash
+curl -X POST https://example.com/api \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
+  -d '{
+    "query": "mutation { save_blog_post_Entry(title: \"Hello World\", slug: \"hello-world\") { id title } }"
+  }'
+```
+
+The schema linked to the token must have **save** (or **create**) permissions for the relevant section or volume. Delete mutations additionally require **delete** permission on that scope.
+
+## Entry mutations
+
+### Save / create an entry
+
+Craft generates one save mutation per section + entry type combination. The mutation name follows this pattern:
+
+```
+save_{sectionHandle}_{entryTypeHandle}_Entry
+```
+
+For example, a `blog` section with a `post` entry type produces `save_blog_post_Entry`.
+
+**Common arguments:**
+
+| Argument | Type | Description |
+|---|---|---|
+| `id` | `ID` | Omit to create; provide to update an existing entry |
+| `uid` | `String` | Alternative to `id` for updates |
+| `title` | `String` | Entry title |
+| `slug` | `String` | URL slug |
+| `siteId` | `Int` | Site to save to (defaults to the primary site) |
+| `authorId` | `ID` | Primary author's element ID |
+| `authorIds` | `[ID]` | Multiple authors |
+| `postDate` | `DateTime` | Publish date |
+| `expiryDate` | `DateTime` | Expiry date |
+| `status` | `String` | `live`, `disabled`, etc. |
+| `revisionNotes` | `String` | Notes for the auto-created revision |
+| *(custom fields)* | varies | All custom fields from the entry type's field layout |
+
+<CodeGroup>
+```graphql Create a new entry
+mutation {
+  save_blog_post_Entry(
+    title: "Getting Started with Craft CMS"
+    slug: "getting-started-with-craft"
+    postDate: "2024-06-01T09:00:00"
+    status: "live"
+    summary: "A beginner's guide to Craft CMS."
+  ) {
+    id
+    title
+    slug
+    url
+    postDate
+  }
+}
+```
+
+```graphql Update an existing entry
+mutation {
+  save_blog_post_Entry(
+    id: 42
+    title: "Updated: Getting Started with Craft CMS"
+    summary: "An updated beginner's guide."
+    revisionNotes: "Updated intro paragraph"
+  ) {
+    id
+    title
+    dateUpdated
+  }
+}
+```
+
+```graphql Create a structure entry with parent
+mutation {
+  save_pages_page_Entry(
+    title: "About Us"
+    slug: "about-us"
+    prependToRoot: true
+  ) {
+    id
+    title
+    level
+    url
+  }
+}
+```
+</CodeGroup>
+
+### Delete an entry
+
+The `deleteEntry` mutation is registered when the schema has **delete** permission on at least one non-single section. It accepts the entry's numeric ID and an optional `siteId`.
+
+```graphql
+mutation {
+  deleteEntry(id: 42)
+}
+```
+
+`deleteEntry` returns `Boolean` — `true` on success.
+
+```graphql
+mutation DeletePost($id: Int!) {
+  deleteEntry(id: $id)
+}
+```
+
+```json Variables
+{
+  "id": 42
+}
+```
+
+## Draft mutations
+
+When a schema has **save** permission, Craft also generates draft workflow mutations.
+
+### Create a draft
+
+```graphql
+mutation {
+  createDraft(
+    id: 42
+    name: "Proposed changes"
+    notes: "Updating the hero image and intro copy"
+  )
+}
+```
+
+Returns the new draft's `ID`.
+
+### Publish a draft
+
+```graphql
+mutation {
+  publishDraft(id: 99)
+}
+```
+
+Returns the canonical entry's `ID`.
+
+<Note>
+  Provisional drafts (auto-saved edits) can be created by passing `provisional: true` to `createDraft`.
+</Note>
+
+## Asset mutations
+
+### Save an asset
+
+The asset save mutation name follows the pattern:
+
+```
+save_{volumeHandle}_Asset
+```
+
+**Common arguments:**
+
+| Argument | Type | Description |
+|---|---|---|
+| `id` | `ID` | Omit to create; provide to update |
+| `title` | `String` | Asset title |
+| `alt` | `String` | Alternative text |
+| `focalPoint` | `String` | Focal point as `"x;y"`, e.g. `"0.5;0.3"` |
+| `newFolderId` | `ID` | Move asset to this folder |
+| `uploaderId` | `ID` | User ID of the uploader |
+| `_file` | `FileInput` | File data for upload (filename + base64-encoded content) |
+| *(custom fields)* | varies | Custom fields from the volume's field layout |
+
+<CodeGroup>
+```graphql Update asset metadata
+mutation {
+  save_images_Asset(
+    id: 88
+    alt: "A golden retriever running through autumn leaves"
+    focalPoint: "0.6;0.4"
+  ) {
+    id
+    filename
+    alt
+    url
+  }
+}
+```
+
+```graphql Upload a new asset
+mutation {
+  save_images_Asset(
+    title: "Product Hero"
+    alt: "Our latest product on a white background"
+    _file: {
+      filename: "product-hero.jpg"
+      fileData: "data:image/jpeg;base64,/9j/4AAQ..."
+    }
+  ) {
+    id
+    filename
+    url
+    width
+    height
+  }
+}
+```
+</CodeGroup>
+
+### Delete an asset
+
+```graphql
+mutation {
+  deleteAsset(id: 88)
+}
+```
+
+Returns `Boolean`.
+
+## Nested entry field mutations
+
+For entries stored inside a nested entry field (e.g., a Matrix-style field), Craft generates mutations following a different naming pattern:
+
+```
+save_{fieldHandle}Field_{entryTypeHandle}_Entry
+```
+
+For example, a `contentBlocks` field with a `textBlock` entry type produces `save_contentBlocksField_textBlock_Entry`.
+
+```graphql
+mutation {
+  save_contentBlocksField_textBlock_Entry(
+    ownerId: 42
+    body: "<p>New text block content.</p>"
+  ) {
+    id
+    body
+  }
+}
+```
+
+<Tip>
+  Use the GraphiQL IDE in the control panel (**GraphQL → GraphiQL**) to discover the exact mutation names and their arguments for your schema. The IDE's **Docs** panel lists every available mutation with its full argument definitions.
+</Tip>
+
+## Error handling
+
+Craft returns GraphQL errors in the standard `errors` array alongside any partial `data`. Common causes:
+
+| Error | Cause |
+|---|---|
+| `Schema not found` | Token is invalid, expired, or missing |
+| `Unauthorized` | Token's schema lacks the required permission |
+| `Could not save entry` | Validation failed — check `title`, required custom fields |
+| `No token provided` | Request is missing the `Authorization` header |
+
+```json Example error response
+{
+  "errors": [
+    {
+      "message": "Could not save entry.",
+      "extensions": {
+        "category": "graphql"
+      }
+    }
+  ],
+  "data": {
+    "save_blog_post_Entry": null
+  }
+}
+```

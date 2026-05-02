@@ -1,0 +1,189 @@
+---
+title: "Building your first Craft CMS plugin"
+description: "Learn how to create a Craft CMS plugin from scratch—the directory structure, Plugin class, composer.json requirements, and registration."
+---
+
+Craft plugins are Composer packages that extend the CMS by hooking into its services, events, and lifecycle. Every plugin requires a main class that extends `craft\base\Plugin`, a `composer.json` that identifies it as a Craft plugin, and registration through the `craftcms/plugin-installer` Composer installer.
+
+## Directory structure
+
+A minimal plugin follows this layout:
+
+```
+my-plugin/
+  src/
+    Plugin.php
+  composer.json
+```
+
+As your plugin grows you can add subdirectories for controllers, models, services, migrations, and templates alongside `Plugin.php` inside `src/`.
+
+## Creating the plugin
+
+<Steps>
+  <Step title="Create the main Plugin class">
+    The entry point for every plugin is a class that extends `craft\base\Plugin`. Place it at `src/Plugin.php` inside your package root.
+
+    ```php src/Plugin.php
+    <?php
+
+    namespace mynamespace\myplugin;
+
+    use craft\base\Plugin as BasePlugin;
+
+    class Plugin extends BasePlugin
+    {
+        /**
+         * Returns the base config used when the plugin is instantiated.
+         * Register internal components (services, etc.) here.
+         */
+        public static function config(): array
+        {
+            return [
+                'components' => [
+                    // 'myService' => ['class' => MyService::class],
+                ],
+            ];
+        }
+
+        /**
+         * Initialise the plugin. Attach event listeners and bootstrap
+         * any behaviour that must run on every request.
+         */
+        public function init(): void
+        {
+            parent::init();
+
+            // Attach event listeners, register template hooks, etc.
+        }
+
+        /**
+         * Called after the plugin is installed for the first time.
+         * Seed data or configure defaults here.
+         */
+        protected function afterInstall(): void
+        {
+        }
+
+        /**
+         * Called after the plugin is uninstalled.
+         * Clean up any data that your install migration does not remove.
+         */
+        protected function afterUninstall(): void
+        {
+        }
+    }
+    ```
+
+    <Note>
+      `craft\base\Plugin` extends Yii 2's `yii\base\Module`, so all Yii module conventions apply—dependency injection, component registration, and controller namespacing work the same way.
+    </Note>
+  </Step>
+
+  <Step title="Write composer.json">
+    Craft uses the `craftcms/plugin-installer` Composer installer to discover plugins. The `extra` section tells the installer how to load your plugin.
+
+    ```json composer.json
+    {
+        "name": "mynamespace/my-plugin",
+        "description": "A short description of what my plugin does.",
+        "type": "craft-plugin",
+        "require": {
+            "craftcms/cms": "^5.0",
+            "craftcms/plugin-installer": "^2.0"
+        },
+        "autoload": {
+            "psr-4": {
+                "mynamespace\\myplugin\\": "src/"
+            }
+        },
+        "extra": {
+            "handle": "my-plugin",
+            "name": "My Plugin",
+            "developer": "Your Name",
+            "developerUrl": "https://example.com",
+            "documentationUrl": "https://example.com/docs",
+            "schemaVersion": "1.0.0"
+        }
+    }
+    ```
+
+    | `extra` field | Required | Purpose |
+    |---|---|---|
+    | `handle` | Yes | Unique slug used internally by Craft. Must be lowercase and hyphenated. |
+    | `name` | Yes | Human-readable display name shown in the control panel. |
+    | `schemaVersion` | Recommended | Tracks your plugin's database schema version for migrations. |
+    | `developer` | No | Developer name shown on the Plugins screen. |
+    | `documentationUrl` | No | Linked from the Plugins screen. |
+
+    <Warning>
+      The `handle` in `extra` must match the Composer package name convention and must be unique across all installed plugins. Changing it after installation is a breaking change.
+    </Warning>
+  </Step>
+
+  <Step title="Register with Composer">
+    Install your plugin into a Craft project using a path repository so Composer resolves it from your local source:
+
+    ```bash
+    # In your Craft project root
+    composer config repositories.my-plugin path /path/to/my-plugin
+    composer require mynamespace/my-plugin:@dev
+    ```
+
+    For published packages, omit the path repository and use a normal version constraint instead.
+  </Step>
+
+  <Step title="Install the plugin in Craft">
+    Once Composer has resolved the package, install the plugin through the control panel (**Settings → Plugins**) or via the CLI:
+
+    ```bash
+    php craft plugin/install my-plugin
+    ```
+
+    Craft calls `install()` on your plugin class, which runs any install migration (see `/extend/migrations`) and then calls `afterInstall()`.
+  </Step>
+</Steps>
+
+## Plugin lifecycle hooks
+
+Craft calls several protected methods on your plugin class at key moments. Override them to react to lifecycle events without needing to attach explicit event listeners.
+
+| Method | When it fires |
+|---|---|
+| `init()` | Every request after the plugin is loaded |
+| `afterInstall()` | Once, immediately after the plugin is installed |
+| `beforeUninstall()` | Before uninstallation begins |
+| `afterUninstall()` | After uninstallation completes |
+
+```php src/Plugin.php
+protected function afterInstall(): void
+{
+    // Example: create a default widget or seed content
+}
+
+protected function afterUninstall(): void
+{
+    // Example: delete plugin-specific volume folders, caches, etc.
+}
+```
+
+<Tip>
+  For actions that should fire on every request—not just install/uninstall—use `init()` instead. Attach event listeners there so they are registered regardless of when the plugin was first installed.
+</Tip>
+
+## The `config()` static method
+
+`config()` returns the array that Craft passes to `Craft::createObject()` when it instantiates your plugin. Use it to declare internal Yii components (services):
+
+```php src/Plugin.php
+public static function config(): array
+{
+    return [
+        'components' => [
+            'orders' => ['class' => \mynamespace\myplugin\services\Orders::class],
+        ],
+    ];
+}
+```
+
+Projects can then override component properties in `config/app.php` by adding entries under `components.plugins.pluginConfigs.my-plugin`, which is the customisation point described in `craft\base\PluginInterface::config()`.
